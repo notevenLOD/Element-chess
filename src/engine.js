@@ -31,7 +31,7 @@
 
   const CARD_PHASES = [PHASES.ROLL, PHASES.SELECT, PHASES.ACTION, PHASES.TURN_END];
 
-  const SAVE_VERSION = 2;
+  const SAVE_VERSION = 3;
 
   // ---------------------------------------------------------------- 随机数
 
@@ -102,16 +102,58 @@
 
   // ---------------------------------------------------------------- 初始化
 
+  function shuffleInPlace(game, list) {
+    for (let i = list.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(game.rng() * (i + 1));
+      const tmp = list[i]; list[i] = list[j]; list[j] = tmp;
+    }
+    return list;
+  }
+
+  function createDeck(game, keys) {
+    const deck = [];
+    keys.forEach(function (key) {
+      for (let i = 0; i < R.RULES.DECK_COPIES; i += 1) deck.push(key);
+    });
+    return shuffleInPlace(game, deck);
+  }
+
+  function drawDeckCard(game, kind) {
+    const deck = game.decks && game.decks[kind];
+    if (!deck || deck.length === 0) return null;
+    return deck.pop();
+  }
+
+  function returnDeckCard(game, kind, cardId) {
+    const deck = game.decks && game.decks[kind];
+    if (!deck) return false;
+    deck.push(cardId);
+    shuffleInPlace(game, deck);
+    return true;
+  }
+
+  /** 从牌堆中取出一张指定卡（用于“无上佳肴”这种指定牌）。 */
+  function takeDeckCard(game, kind, cardId) {
+    const deck = game.decks && game.decks[kind];
+    if (!deck) return false;
+    const index = deck.indexOf(cardId);
+    if (index === -1) return false;
+    deck.splice(index, 1);
+    return true;
+  }
+
   /**
-   * @param {{rng?: () => number, mode?: 'ai'|'hotseat', aiPlayers?: number[]}} [options]
+   * @param {{rng?: () => number, mode?: 'ai'|'online', aiPlayers?: number[], remotePlayers?: number[], localPlayerId?: number}} [options]
    */
   function createGame(options) {
     const opts = options || {};
     const rng = opts.rng || makeRng((Date.now() ^ Math.floor(Math.random() * 0xFFFFFFFF)) >>> 0);
-    const mode = opts.mode === 'ai' ? 'ai' : 'hotseat';
+    const mode = opts.mode === 'online' ? 'online' : 'ai';
     const aiPlayers = Array.isArray(opts.aiPlayers)
       ? opts.aiPlayers.slice()
       : (mode === 'ai' ? [1, 2, 3] : []);
+    const remotePlayers = Array.isArray(opts.remotePlayers) ? opts.remotePlayers.slice() : [];
+    const localPlayerId = Number.isInteger(opts.localPlayerId) ? opts.localPlayerId : 0;
 
     const players = R.PLAYER_CONFIGS.map(function (cfg) {
       const elements = emptyElements();
@@ -119,6 +161,8 @@
       for (let i = 0; i < R.RULES.START_RANDOM_ELEMENTS; i += 1) {
         elements[pickRandom({ rng: rng }, R.ELEMENT_KEYS)] += 1;
       }
+      const isAI = aiPlayers.indexOf(cfg.id) !== -1;
+      const isRemote = !isAI && remotePlayers.indexOf(cfg.id) !== -1;
       return {
         id: cfg.id,
         name: cfg.name,
@@ -129,7 +173,8 @@
         maxHp: R.RULES.START_HP,
         speed: R.RULES.START_SPEED,
         alive: true,
-        isAI: aiPlayers.indexOf(cfg.id) !== -1,
+        isAI: isAI,
+        controller: isAI ? 'ai' : (isRemote ? 'remote' : 'human'),
         elements: elements,
         magicCards: [],
         buffs: { extraDice: 0 }
@@ -140,6 +185,7 @@
       players: players,
       tiles: buildTiles(),
       currentPlayerIdx: 0,
+      localPlayerId: localPlayerId,
       phase: PHASES.ROLL,
       dice: [],
       selectedOptions: [],
@@ -149,10 +195,16 @@
       round: 1,
       winnerId: null,
       mode: mode,
-      rng: rng
+      rng: rng,
+      decks: null
     };
 
-    addLog(game, '游戏开始！四位玩家已就位，各自获得 4 个本色元素与 4 个随机元素。', '');
+    game.decks = {
+      magic: createDeck(game, R.MAGIC_CARD_KEYS),
+      chaos: createDeck(game, R.CHAOS_CARD_KEYS)
+    };
+
+    addLog(game, '游戏开始！你是玩家 1，三位电脑对手已就位。', '');
     return game;
   }
 
@@ -171,7 +223,7 @@
     return {
       version: SAVE_VERSION,
       savedAt: new Date().toISOString(),
-      mode: game.mode === 'ai' ? 'ai' : 'hotseat',
+      mode: game.mode === 'online' ? 'online' : 'ai',
       rngState: rngState,
       game: plain
     };
@@ -219,11 +271,23 @@
 
     const game = JSON.parse(JSON.stringify(data));
     game.rng = makeRng(payload.rngState != null ? payload.rngState : (Date.now() >>> 0));
-    game.mode = (payload.mode === 'ai' || game.mode === 'ai') ? 'ai' : 'hotseat';
+    game.mode = (payload.mode === 'online' || game.mode === 'online') ? 'online' : 'ai';
+    game.localPlayerId = Number.isInteger(game.localPlayerId) && game.localPlayerId >= 0 && game.localPlayerId < game.players.length
+      ? game.localPlayerId
+      : 0;
     game.round = Number.isInteger(game.round) && game.round > 0 ? game.round : 1;
     game.winnerId = Number.isInteger(game.winnerId) ? game.winnerId : null;
     game.turnContext = game.turnContext || null;
     game.battle = game.battle || null;
+
+    game.players.forEach(function (player) {
+      player.isAI = player.controller === 'ai' || player.isAI === true;
+      player.controller = player.isAI ? 'ai' : (player.controller === 'remote' ? 'remote' : 'human');
+    });
+
+    if (!game.decks || !Array.isArray(game.decks.magic) || !Array.isArray(game.decks.chaos)) {
+      return null;
+    }
 
     if (game.phase === PHASES.MOVING || game.phase === PHASES.TARGETING) {
       game.phase = PHASES.TURN_END;
@@ -312,6 +376,7 @@
       const cardIndex = player.magicCards.indexOf('boots');
       if (cardIndex === -1) return { ok: false };
       player.magicCards.splice(cardIndex, 1);
+      returnDeckCard(game, 'magic', 'boots');
       game.selectedOptions = [];
       game.turnContext = { hasAction: hasAction, viaBoots: true, steps: 0 };
       game.phase = PHASES.TARGETING;
@@ -541,12 +606,16 @@
     if (tile.type !== 'magic') return false;
     if (!R.ELEMENT_KEYS.every(function (key) { return player.elements[key] >= 1; })) return false;
 
+    const cardKey = drawDeckCard(game, 'magic');
+    if (!cardKey) {
+      addLog(game, '魔法牌堆已空，炼成失败。');
+      return { ok: false };
+    }
     R.ELEMENT_KEYS.forEach(function (key) { player.elements[key] -= 1; });
-    const cardKey = pickRandom(game, R.MAGIC_CARD_KEYS);
     player.magicCards.push(cardKey);
     addLog(game, '执行「炼成」！消耗所有元素各 1 个，获得了魔法卡【' + R.MAGIC_CARDS[cardKey].name + '】！');
     proceedToBattleCheck(game);
-    return true;
+    return { ok: true, card: R.MAGIC_CARDS[cardKey] };
   }
 
   function skipAction(game) {
@@ -647,6 +716,7 @@
         movementResolved = true;
       }
     } else if (cardKey === 'feast') {
+      takeDeckCard(game, 'magic', 'wine');
       player.magicCards.push('wine');
       addLog(game, '获得了一张【生命之酒】。');
     } else if (cardKey === 'spring') {
@@ -669,8 +739,11 @@
     const tile = game.tiles[player.pos];
     if (tile.type !== 'chaos') return { ok: false };
 
-    const cardKey = pickRandom(game, R.CHAOS_CARD_KEYS);
-    return applyChaosCard(game, cardKey);
+    const cardKey = drawDeckCard(game, 'chaos');
+    if (!cardKey) return { ok: false };
+    const result = applyChaosCard(game, cardKey);
+    returnDeckCard(game, 'chaos', cardKey);
+    return result;
   }
 
   // ---------------------------------------------------------------- 背包 / 魔法卡
@@ -692,6 +765,7 @@
 
     if (cardId === 'eye') {
       player.magicCards.splice(index, 1);
+      returnDeckCard(game, 'magic', 'eye');
       player.buffs.extraDice = (player.buffs.extraDice || 0) + 1;
       addLog(game, '使用了【' + card.name + '】，永久增加 1 个投掷骰子！');
       return { ok: true };
@@ -700,6 +774,7 @@
     if (cardId === 'wine') {
       if (player.hp >= player.maxHp) return { ok: false, reason: '生命值已满，暂时不需要' };
       player.magicCards.splice(index, 1);
+      returnDeckCard(game, 'magic', 'wine');
       player.hp = Math.min(player.maxHp, player.hp + 1);
       addLog(game, '使用了【' + card.name + '】，恢复了 1 点生命值！（当前 ❤️' + player.hp + '）');
       return { ok: true };
@@ -806,6 +881,7 @@
     if (index === -1) return false;
 
     defender.magicCards.splice(index, 1);
+    returnDeckCard(game, 'magic', 'shield');
     const message = defender.name + ' 使用了战神之盾，防御了所有攻击！';
     addLog(game, '🛡️ ' + message, defender.name);
     game.battle.lastOutcome = { ended: true, message: message };
@@ -973,6 +1049,10 @@
     createGame: createGame,
     serialize: serialize,
     deserialize: deserialize,
+    createDeck: createDeck,
+    drawDeckCard: drawDeckCard,
+    returnDeckCard: returnDeckCard,
+    takeDeckCard: takeDeckCard,
     currentPlayer: currentPlayer,
     alivePlayers: alivePlayers,
     totalElements: totalElements,

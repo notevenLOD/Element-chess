@@ -452,10 +452,11 @@ test('行动：炼成消耗四元素各 1，缺一不可', function () {
   player.magicCards = [];
   game.phase = E.PHASES.ACTION;
 
-  assert.equal(E.alchemy(game), true);
+  assert.equal(E.alchemy(game).ok, true);
   assert.deepEqual(player.elements, { fire: 0, water: 0, thunder: 0, wind: 0 });
   assert.equal(player.magicCards.length, 1);
   assert.ok(R.MAGIC_CARD_KEYS.indexOf(player.magicCards[0]) !== -1);
+  assert.equal(game.decks.magic.length, 31);
 
   player.elements = { fire: 1, water: 1, thunder: 1, wind: 0 };
   game.phase = E.PHASES.ACTION;
@@ -564,6 +565,54 @@ test('混沌卡：没有目标建筑时效果落空但行动结束', function ()
   game.phase = E.PHASES.ACTION;
   assert.equal(E.applyChaosCard(game, 'homesick').ok, true);
   assert.equal(player.pos, before);
+});
+
+test('牌堆：魔法/混沌每种 8 张，使用或抽完后立刻洗回', function () {
+  const game = newGame(41);
+  const player = E.currentPlayer(game);
+
+  assert.equal(game.decks.magic.length, 32);
+  assert.equal(game.decks.chaos.length, 48);
+  R.MAGIC_CARD_KEYS.forEach(function (key) {
+    assert.equal(game.decks.magic.filter(function (card) { return card === key; }).length, 8);
+  });
+  R.CHAOS_CARD_KEYS.forEach(function (key) {
+    assert.equal(game.decks.chaos.filter(function (card) { return card === key; }).length, 8);
+  });
+
+  player.magicCards = ['eye'];
+  E.takeDeckCard(game, 'magic', 'eye');
+  game.phase = E.PHASES.ACTION;
+  assert.equal(E.useCard(game, 0).ok, true);
+  assert.equal(game.decks.magic.length, 32, '命运之眼使用后洗回牌堆');
+
+  player.magicCards = ['wine'];
+  E.takeDeckCard(game, 'magic', 'wine');
+  player.hp = 2;
+  game.phase = E.PHASES.ACTION;
+  assert.equal(E.useCard(game, 0).ok, true);
+  assert.equal(game.decks.magic.length, 32, '生命之酒使用后洗回牌堆');
+
+  player.pos = 8;
+  game.phase = E.PHASES.ACTION;
+  assert.equal(E.drawChaosCard(game).ok, true);
+  assert.equal(game.decks.chaos.length, 48, '混沌卡结算后洗回牌堆');
+});
+
+test('联机预留：controller / remotePlayers / localPlayerId', function () {
+  const game = E.createGame({
+    mode: 'online',
+    localPlayerId: 0,
+    remotePlayers: [1, 2, 3],
+    rng: E.makeRng(77)
+  });
+  assert.equal(game.mode, 'online');
+  assert.equal(game.localPlayerId, 0);
+  assert.equal(game.players[0].controller, 'human');
+  assert.equal(game.players[1].controller, 'remote');
+  assert.equal(game.players[2].controller, 'remote');
+  assert.equal(game.players[3].controller, 'remote');
+  assert.equal(game.players[1].isAI, false);
 });
 
 test('模拟：同一局随机操作后状态自洽（元素守恒 / 生命范围）', function () {

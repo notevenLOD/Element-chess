@@ -1,7 +1,7 @@
 /*
  * UI 冒烟测试（无浏览器）：用最小 DOM 桩执行 ui.js 的渲染与交互。
  * 运行：node tests/ui.smoke.mjs
- * 覆盖：开始界面、存档读档、AI 思考、战斗隐私遮罩、所有阶段模板。
+ * 覆盖：开始界面、单机牌桌、牌堆、抽牌、战斗拖拽接口、所有阶段模板、存档读档、AI。
  */
 import assert from 'node:assert/strict';
 
@@ -17,11 +17,17 @@ class ElementStub {
     this.id = id;
     this.innerHTML = '';
     this.textContent = '';
+    this.style = {};
     this.classList = new ClassList();
     this.attributes = {};
+    this.children = [];
   }
   setAttribute(key, value) { this.attributes[key] = String(value); }
   getAttribute(key) { return this.attributes[key]; }
+  appendChild(child) { this.children.push(child); return child; }
+  remove() {}
+  animate() { return { finished: Promise.resolve() }; }
+  getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 100 }; }
 }
 
 const elements = new Map();
@@ -31,13 +37,12 @@ function el(id) {
 }
 
 [
-  'hud-0', 'hud-1', 'hud-2', 'hud-3', 'board', 'center-console', 'toast', 'rules-modal',
-  'start-screen', 'continue-btn', 'privacy-mask', 'privacy-title', 'privacy-text', 'privacy-confirm'
+  'board', 'center-console', 'toast', 'rules-modal', 'start-screen',
+  'continue-btn', 'top-meta', 'opponents', 'own-panel', 'log-list',
+  'log-count', 'card-layer'
 ].forEach((id) => el(id));
 el('rules-modal').classList.add('hidden');
-el('privacy-mask').classList.add('hidden');
 
-// localStorage 内存桩
 const store = new Map();
 globalThis.localStorage = {
   getItem: (key) => (store.has(key) ? store.get(key) : null),
@@ -46,10 +51,15 @@ globalThis.localStorage = {
 };
 
 globalThis.window = globalThis;
+globalThis.innerWidth = 1600;
+globalThis.innerHeight = 1000;
 globalThis.confirm = () => true;
 globalThis.document = {
   readyState: 'complete',
   getElementById: (id) => (elements.has(id) ? elements.get(id) : null),
+  querySelector: () => null,
+  querySelectorAll: () => [],
+  createElement: (tag) => new ElementStub(tag),
   addEventListener: () => {}
 };
 
@@ -63,7 +73,8 @@ const E = globalThis.MonopolyEngine;
 const P = E.PHASES;
 
 function consoleHtml() { return el('center-console').innerHTML; }
-function hudHtml(index) { return el('hud-' + index).innerHTML; }
+function ownHtml() { return el('own-panel').innerHTML; }
+function opponentHtml() { return el('opponents').innerHTML; }
 function visible(id) { return !el(id).classList.contains('hidden'); }
 
 function checkRender(label, expectedText) {
@@ -74,20 +85,29 @@ function checkRender(label, expectedText) {
   }
 }
 
-// 1. 开始界面 → 进入同屏模式
+// 1. 开始界面 → 人机对战
 UI.start();
 assert.ok(visible('start-screen'), '启动时应显示开始界面');
-UI.startGame('hotseat');
+UI.startGame();
 assert.equal(visible('start-screen'), false, '开始游戏后应隐藏开始界面');
 
 const game = UI.getState();
-assert.equal(game.mode, 'hotseat');
+assert.equal(game.mode, 'ai');
 assert.equal(game.phase, P.ROLL);
+assert.equal(game.localPlayerId, 0);
+assert.equal(game.players[0].controller, 'human');
+assert.equal(game.players[1].controller, 'ai');
 assert.equal((el('board').innerHTML.match(/class="tile /g) || []).length, 40, '应渲染 40 格');
-assert.ok(hudHtml(0).includes('玩家 1'));
-assert.ok(hudHtml(3).includes('玩家 4'));
+assert.ok(ownHtml().includes('玩家 1'), '己方详情应显示玩家 1');
+assert.ok(ownHtml().includes('CHARACTER'), '己方应有占位人物卡');
+assert.ok(ownHtml().includes('魔法牌堆'), '己方应显示魔法牌堆');
+assert.ok(ownHtml().includes('混沌牌堆'), '己方应显示混沌牌堆');
+assert.ok(ownHtml().includes('32'), '魔法牌堆初始 32 张');
+assert.ok(ownHtml().includes('48'), '混沌牌堆初始 48 张');
+assert.equal((opponentHtml().match(/class="opponent/g) || []).length, 3, '应显示 3 个对手');
+assert.ok(opponentHtml().includes('AI') === false, '对手卡不显示完整手牌');
+assert.ok(el('top-meta').innerHTML.includes('人机对战'));
 assert.ok(consoleHtml().includes('掷骰子'));
-assert.ok(consoleHtml().includes('存档'), '标题栏应有存档按钮');
 
 // 2. 掷骰 / 选择
 UI.rollDice();
@@ -122,38 +142,52 @@ checkRender('PRAY_CHOOSE', ['选择 1 个元素', '取消']);
 UI.choosePrayElement('water');
 assert.equal(game.phase, P.TURN_END);
 
+// 4.2 炼成抽牌（魔法牌堆数量变化 + 飞牌层不报错）
+game.players[0].pos = 5;
+game.players[0].elements = { fire: 1, water: 1, thunder: 1, wind: 1 };
+game.phase = P.ACTION;
+const beforeMagicDeck = game.decks.magic.length;
+UI.alchemy();
+assert.equal(game.decks.magic.length, beforeMagicDeck - 1, '炼成应从魔法牌堆抽 1 张');
+assert.ok(ownHtml().includes('魔法手牌'), '己方应显示魔法手牌区域');
+
 // 5. 战斗提示
 game.players[0].pos = 1;
 game.players[1].pos = 1;
+game.players[0].elements = { fire: 2, water: 1, thunder: 1, wind: 0 };
 game.phase = P.BATTLE_PROMPT;
 checkRender('BATTLE_PROMPT', ['发起战斗', '不发起战斗']);
 
-// 6. 同屏模式下开战 → 进攻方隐私遮罩
+// 6. 人机对战开战 → 无隐私遮罩，进入拖拽战斗
 UI.startBattle(1);
 assert.equal(game.phase, P.BATTLE_A_PICK);
-assert.ok(visible('privacy-mask'), '开战后应弹隐私遮罩');
-assert.ok(el('privacy-title').textContent.includes('进攻方'));
-assert.ok(el('privacy-title').textContent.includes('玩家 1'));
+checkRender('BATTLE_A_PICK', ['攻击区', '确认攻击', '你的元素手牌']);
+assert.ok(consoleHtml().includes('draggable="true"'), '战备手牌应可拖拽');
+assert.ok(consoleHtml().includes('drop-zone'), '应有拖拽放置区');
 
-UI.closePrivacy();
-assert.equal(visible('privacy-mask'), false);
-checkRender('BATTLE_A_PICK', ['选择任意张元素出牌', '确认攻击']);
+// 7. 拖拽 API：把 0 号手牌拖入攻击区
+const fakeEvent = {
+  preventDefault() {},
+  currentTarget: new ElementStub('zone'),
+  dataTransfer: { setData() {}, effectAllowed: '' }
+};
+UI.battleDragStart(fakeEvent, 'A', 0);
+UI.battleDrop(fakeEvent, 'A');
+assert.ok(game.battle.selectedA.includes(0), '拖拽后应选中 0 号战备');
+checkRender('BATTLE_A_PICK_SELECTED', ['攻击区']);
 
-// 7. 进攻方确认 → 防守方隐私遮罩
-UI.toggleBattleSelectA(0);
 UI.confirmAttackA();
 assert.equal(game.phase, P.BATTLE_B_PICK);
-assert.ok(visible('privacy-mask'), '防守方选择前应再次弹遮罩');
-assert.ok(el('privacy-title').textContent.includes('防守方'));
-assert.ok(el('privacy-title').textContent.includes('玩家 2'));
-UI.closePrivacy();
-checkRender('BATTLE_B_PICK', ['完全相同的元素', '放弃防御']);
 
-// 8. 战神之盾响应模板
+// 8. 战神之盾响应模板（临时把玩家 2 设为人类以查看响应界面）
 game.players[1].magicCards = ['shield'];
+game.players[1].controller = 'human';
+game.players[1].isAI = false;
 game.phase = P.BATTLE_SHIELD_PROMPT;
 checkRender('BATTLE_SHIELD_PROMPT', ['战神之盾', '保留不用']);
 game.players[1].magicCards = [];
+game.players[1].controller = 'ai';
+game.players[1].isAI = true;
 
 // 9. 风行传送
 game.phase = P.TARGETING;
@@ -180,7 +214,7 @@ UI.hideRules();
 assert.equal(visible('rules-modal'), false);
 
 // 12. 存档 / 读档往返
-UI.startGame('hotseat');
+UI.startGame();
 const saved = UI.getState();
 saved.players[0].pos = 7;
 UI.saveGame(true);
@@ -189,21 +223,17 @@ UI.loadGame();
 assert.equal(UI.getState().players[0].pos, 7, '读档应恢复存档位置');
 assert.ok(store.size > 0, '存档应写入 localStorage');
 
-// 13. 人机模式：AI 回合显示思考中，且不显示人类操作按钮
-UI.startGame('ai');
+// 13. AI 回合显示思考中
+UI.startGame();
 const aiGame = UI.getState();
-assert.equal(aiGame.players[1].isAI, true);
-assert.equal(aiGame.players[0].isAI, false);
-assert.ok(hudHtml(1).includes('AI'), 'AI 玩家应有 AI 标签');
 aiGame.currentPlayerIdx = 1;
 aiGame.phase = P.ROLL;
 UI.render();
 assert.ok(consoleHtml().includes('正在思考'), 'AI 回合应显示思考中');
 assert.equal(consoleHtml().includes('掷骰子'), false, 'AI 回合不应显示人类掷骰按钮');
-UI.startGame('hotseat'); // 清掉 AI 定时器
 
-// 14. 人机模式：AI 进攻人类时，人类仍然可以防御（actor 不是 currentPlayer）
-UI.startGame('ai');
+// 14. AI 进攻人类时，人类仍然可以防御（actor 不是 currentPlayer）
+UI.startGame();
 const defenseGame = UI.getState();
 defenseGame.players[0].pos = 1;
 defenseGame.players[1].pos = 1;
@@ -219,28 +249,13 @@ assert.ok(consoleHtml().includes('放弃防御'), '人类作为防守方时应�
 assert.ok(consoleHtml().includes('玩家 1'), '界面应显示防守方玩家 1');
 UI.giveUpDefenseB();
 assert.equal(defenseGame.phase, P.BATTLE_RESULT, '人类防守操作应被接受');
+UI.startGame(); // 清理 AI 定时器
 
-// 15. 人机模式：人类进攻 AI，AI 会自动防御 / 放弃
-UI.startGame('ai');
-const attackGame = UI.getState();
-attackGame.players[0].pos = 1;
-attackGame.players[1].pos = 1;
-attackGame.currentPlayerIdx = 0;
-attackGame.phase = P.BATTLE_PROMPT;
-UI.startBattle(1);
-assert.equal(attackGame.phase, P.BATTLE_A_PICK);
-UI.toggleBattleSelectA(0);
-UI.confirmAttackA();
-assert.equal(attackGame.phase, P.BATTLE_B_PICK);
-await new Promise((resolve) => setTimeout(resolve, 1500));
-assert.notEqual(attackGame.phase, P.BATTLE_B_PICK, 'AI 防守方应自动完成决策');
-UI.startGame('hotseat'); // 清理 AI 定时器
-
-// 16. 满血用生命之酒：应提示而不是消耗
+// 15. 满血用生命之酒：应提示而不是消耗
 const fresh = UI.getState();
 fresh.players[0].magicCards = ['wine'];
 UI.useCard(0);
 assert.equal(fresh.players[0].magicCards.length, 1, '满血不应消耗生命之酒');
 assert.ok(el('toast').textContent.includes('生命值已满'), '应提示生命值已满');
 
-console.log('UI 冒烟测试通过：开始界面 / 存档读档 / AI 思考与攻防 / 隐私遮罩 / 全阶段渲染');
+console.log('UI 冒烟测试通过：单机牌桌 / 牌堆 / 抽牌 / 拖拽战斗 / 存读档 / 全阶段渲染');

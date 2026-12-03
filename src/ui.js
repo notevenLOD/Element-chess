@@ -12,7 +12,7 @@
   const AI = root.MonopolyAI;
   const P = E.PHASES;
 
-  const SAVE_KEY = 'elemental-monopoly-save-v2';
+  const SAVE_KEY = 'elemental-monopoly-save-v3';
   const AI_DELAY = 450;
 
   let game = null;
@@ -21,7 +21,8 @@
   let aiTimer = null;
   let aiBusy = false;
   let startOpen = true;
-  let privacyOpen = false;
+  let battleDrag = null;
+  let lastBattleKey = null;
 
   const PHASE_LABELS = {
     ROLL: '掷骰阶段',
@@ -39,15 +40,17 @@
     GAME_OVER: '游戏结束'
   };
 
-  const BACKPACK_PHASES = [P.ROLL, P.SELECT, P.ACTION, P.TURN_END];
-
   function $(id) { return document.getElementById(id); }
   function sleep(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+  function clearCardLayer() {
+    const layer = $('card-layer');
+    if (layer) layer.innerHTML = '';
+  }
 
   // ---------------------------------------------------------------- 启动 / 模式 / 重置
 
   function start() {
-    game = E.createGame({ mode: 'hotseat' });
+    game = E.createGame({ mode: 'ai' });
     renderAll();
     bindGlobalKeys();
     showStartScreen();
@@ -56,26 +59,23 @@
     }
   }
 
-  function startGame(mode) {
-    const nextMode = mode === 'ai' ? 'ai' : 'hotseat';
+  function startGame() {
     animationToken += 1;
     clearAITimer();
-    hidePrivacy();
+    clearCardLayer();
     hideRules();
     hideStartScreen();
 
-    game = E.createGame({ mode: nextMode });
+    game = E.createGame({ mode: 'ai' });
     startOpen = false;
     renderAll();
     saveGame(false);
-    toast(nextMode === 'ai'
-      ? '人机对战开始：你是玩家 1，其余三位由电脑控制'
-      : '4 人同屏开始：请轮流操作，战斗时会弹出隐私遮罩');
+    toast('人机对战开始：你是玩家 1，其余三位由电脑控制');
     scheduleAI(900);
   }
 
   function newGame() {
-    startGame(game ? game.mode : 'ai');
+    startGame();
   }
 
   function restart() {
@@ -89,7 +89,7 @@
     startOpen = true;
     clearAITimer();
     animationToken += 1;
-    hidePrivacy();
+    clearCardLayer();
     refreshSaveInfo();
     const screen = $('start-screen');
     if (screen) screen.classList.remove('hidden');
@@ -110,13 +110,11 @@
     }
     animationToken += 1;
     clearAITimer();
-    hidePrivacy();
     hideStartScreen();
     game = entry.game;
     startOpen = false;
     renderAll();
     toast('已继续上次进度');
-    maybeShowBattlePrivacy();
     scheduleAI(900);
   }
 
@@ -163,7 +161,7 @@
     const time = savedAt && !Number.isNaN(savedAt.getTime())
       ? savedAt.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
       : '未知时间';
-    const modeText = entry.game.mode === 'ai' ? '人机' : '同屏';
+    const modeText = '人机';
     button.textContent = '继续上次进度 · ' + modeText + ' · ' + time;
     button.classList.remove('hidden');
   }
@@ -208,13 +206,11 @@
 
     animationToken += 1;
     clearAITimer();
-    hidePrivacy();
     hideStartScreen();
     game = entry.game;
     startOpen = false;
     renderAll();
     toast('已读取存档');
-    maybeShowBattlePrivacy();
     scheduleAI(900);
   }
 
@@ -234,10 +230,10 @@
   function playerById(id) { return game.players[id]; }
 
   function canHumanAct() {
-    if (!game || startOpen || privacyOpen) return false;
+    if (!game || startOpen) return false;
     if (game.phase === P.GAME_OVER) return false;
     const player = actorForPhase();
-    return !!player && !player.isAI;
+    return !!player && player.alive && player.controller === 'human';
   }
 
   /** 当前阶段该由谁操作：战斗中的防守方不一定是 currentPlayerIdx。 */
@@ -299,7 +295,7 @@
       if (myGame !== game || token !== animationToken) return;
       E.moveStep(myGame);
       renderBoard();
-      renderHUDs();
+      renderFrames();
     }
 
     await sleep(fast ? 60 : 90);
@@ -314,10 +310,10 @@
   // ---------------------------------------------------------------- 电脑玩家
 
   function isAiTurn() {
-    if (!game || startOpen || privacyOpen) return false;
+    if (!game || startOpen) return false;
     if (game.phase === P.GAME_OVER) return false;
     const player = actorForPhase();
-    return !!player && player.alive && player.isAI;
+    return !!player && player.alive && player.controller === 'ai';
   }
 
   function clearAITimer() {
@@ -390,7 +386,12 @@
 
       case 'action': {
         const fn = decision.action === 'skip' ? E.skipAction : E[decision.action];
-        if (typeof fn !== 'function' || !fn(game)) E.skipAction(game);
+        const result = typeof fn === 'function' ? fn(game) : false;
+        if (!result) {
+          E.skipAction(game);
+        } else if (result.card) {
+          playDrawAnimation(result.card, decision.action === 'alchemy' ? 'magic' : 'chaos');
+        }
         break;
       }
 
@@ -442,109 +443,147 @@
     scheduleAI(AI_DELAY);
   }
 
-  // ---------------------------------------------------------------- 战斗隐私遮罩
+  // ---------------------------------------------------------------- 渲染：牌桌外围
 
-  function showPrivacy(playerId, role) {
-    if (!game || game.mode !== 'hotseat' || startOpen) return;
-    const player = game.players[playerId];
-    const mask = $('privacy-mask');
-    if (!player || !mask) return;
-
-    privacyOpen = true;
-    clearAITimer();
-
-    const title = $('privacy-title');
-    const text = $('privacy-text');
-    const button = $('privacy-confirm');
-
-    if (title) title.textContent = '请将设备交给' + role + ' · ' + player.name;
-    if (text) {
-      text.textContent = role === '防守方'
-        ? '确认进攻方看不到屏幕后，再查看战备并选择防御元素。'
-        : '确认其他玩家看不到屏幕后，再查看战备并出牌。';
-    }
-    if (button) button.textContent = '我是 ' + player.name + '，继续';
-    mask.classList.remove('hidden');
-    mask.setAttribute('aria-hidden', 'false');
+  function heartsFor(player) {
+    let hearts = '';
+    for (let h = 0; h < player.maxHp; h += 1) hearts += h < player.hp ? '❤️' : '🖤';
+    return hearts;
   }
 
-  function hidePrivacy() {
-    privacyOpen = false;
-    const mask = $('privacy-mask');
-    if (!mask) return;
-    mask.classList.add('hidden');
-    mask.setAttribute('aria-hidden', 'true');
+  function diceCount(player) {
+    return R.RULES.DICE_COUNT + (player.buffs.extraDice || 0);
   }
 
-  function closePrivacy() {
-    if (!privacyOpen) return;
-    hidePrivacy();
-    renderAll();
-    persist();
-    scheduleAI(300);
+  function characterCard(player) {
+    const info = R.ELEMENTS[player.element];
+    return '<div class="character-card" style="--char-color:' + info.hex + ';">' +
+      '<div class="character-art"><span class="char-glyph">' + info.icon + '</span>' +
+      '<span class="char-label">CHARACTER</span></div>' +
+      '<div class="character-name">' + player.name + '</div></div>';
   }
 
-  function maybeShowBattlePrivacy() {
-    if (!game || game.mode !== 'hotseat' || startOpen || !game.battle) return;
-    if (game.phase === P.BATTLE_SHIELD_PROMPT) {
-      showPrivacy(game.battle.defenderId, '防守方');
-    } else if (game.phase === P.BATTLE_A_PICK) {
-      showPrivacy(game.currentPlayerIdx, '进攻方');
-    } else if (game.phase === P.BATTLE_B_PICK) {
-      showPrivacy(game.battle.defenderId, '防守方');
-    }
+  function cardFace(kind, cardId, extraClass, action) {
+    const card = kind === 'magic' ? R.MAGIC_CARDS[cardId] : R.CHAOS_CARDS[cardId];
+    if (!card) return '';
+    const click = action ? ' onclick="' + action + '"' : '';
+    return '<div class="game-card ' + kind + ' ' + (extraClass || '') +
+      '" title="' + card.name + ' · ' + card.desc + '"' + click + '>' +
+      '<div class="card-art">' + card.icon + '</div>' +
+      '<div class="card-name">' + card.name + '</div>' +
+      '<div class="card-desc">' + card.desc + '</div></div>';
   }
 
-  // ---------------------------------------------------------------- 渲染：玩家 HUD
+  function elementCard(key, count, extraClass) {
+    const info = R.ELEMENTS[key];
+    return '<div class="game-card element elem-' + key + ' ' + (extraClass || '') + '">' +
+      '<div class="card-art">' + info.icon + '</div>' +
+      '<div class="card-name">' + info.name + '元素</div>' +
+      '<span class="count-badge">×' + count + '</span></div>';
+  }
 
-  function renderHUDs() {
-    game.players.forEach(function (player, index) {
-      const container = $('hud-' + index);
-      if (!container) return;
+  function cardBack(kind, extraClass) {
+    const tone = kind === 'magic' ? 'magic' : (kind === 'chaos' ? 'chaos' : 'element');
+    return '<div class="game-card card-back ' + tone + ' ' + (extraClass || '') +
+      '" data-kind="' + kind + '"></div>';
+  }
 
-      const elementInfo = R.ELEMENTS[player.element];
-      const isTurn = index === game.currentPlayerIdx && game.phase !== P.GAME_OVER;
-      const isHorizontal = index === 0 || index === 2;
+  function renderTopbar() {
+    const el = $('top-meta');
+    if (!el) return;
+    const actor = actorForPhase() || E.currentPlayer(game);
+    const phaseLabel = PHASE_LABELS[game.phase] || game.phase;
 
-      let hearts = '';
-      for (let h = 0; h < player.maxHp; h += 1) {
-        hearts += h < player.hp ? '❤️' : '🖤';
-      }
+    el.innerHTML =
+      '<span class="top-pill">' + (game.mode === 'online' ? '联机' : '人机对战') + '</span>' +
+      '<span class="top-pill">第 ' + game.round + ' 轮</span>' +
+      '<span class="top-pill phase">' + phaseLabel + '</span>' +
+      (actor ? '<span class="top-pill turn">● ' + actor.name +
+        (actor.controller === 'ai' ? ' · AI' : '') + '</span>' : '');
+  }
 
-      const cardsHtml = player.magicCards.map(function (cardId) {
-        const card = R.MAGIC_CARDS[cardId];
-        return '<span class="magic-card-chip" title="' + card.desc + '">' + card.icon + ' ' + card.name + '</span>';
+  function renderOpponents() {
+    const container = $('opponents');
+    if (!container) return;
+
+    container.innerHTML = game.players.filter(function (player) {
+      return player.id !== game.localPlayerId;
+    }).map(function (player) {
+      const isTurn = player.id === game.currentPlayerIdx && game.phase !== P.GAME_OVER;
+      const elemChips = R.ELEMENT_KEYS.map(function (key) {
+        return '<span class="opp-elem elem-' + key + '">' + R.ELEMENTS[key].icon +
+          player.elements[key] + '</span>';
       }).join('');
 
-      container.innerHTML =
-        '<div class="player-card ' + (isHorizontal ? 'horizontal' : 'vertical') +
-          (isTurn ? ' active-turn' : '') + (player.alive ? '' : ' eliminated') +
-          '" style="border-color:' + (isTurn ? elementInfo.hex : 'var(--border-subtle)') + ';">' +
-          '<div style="flex:1; min-width:0;">' +
-            '<div class="player-header">' +
-              '<span class="player-badge" style="background:' + elementInfo.hex + ';"></span>' +
-              '<span class="player-name" style="color:' + elementInfo.hex + ';">' + player.name + '</span>' +
-              (player.isAI ? '<span class="ai-tag">AI</span>' : '') +
-              (isTurn ? '<span class="turn-tag">当前回合</span>' : '') +
-              (player.alive ? '' : '<span class="turn-tag" style="background:#64748b;color:#fff;">已出局</span>') +
-            '</div>' +
-            '<div class="hud-meta">' +
-              '<div class="hp-bar"><span class="hp-label">生命</span>' + hearts + '</div>' +
-              '<div class="player-pos">速度 ' + player.speed + '</div>' +
-              '<div class="player-pos">位置 #' + player.pos + '</div>' +
-            '</div>' +
-          '</div>' +
-          '<div class="hud-elements">' +
-            '<div class="elements-row">' +
-              '<span class="elem-chip elem-fire">🔥×' + player.elements.fire + '</span>' +
-              '<span class="elem-chip elem-water">💧×' + player.elements.water + '</span>' +
-              '<span class="elem-chip elem-thunder">⚡×' + player.elements.thunder + '</span>' +
-              '<span class="elem-chip elem-wind">🌪️×' + player.elements.wind + '</span>' +
-            '</div>' +
-            (cardsHtml ? '<div class="elements-row">' + cardsHtml + '</div>' : '') +
-          '</div>' +
-        '</div>';
-    });
+      return '<div class="opponent ' + (isTurn ? 'active' : '') +
+        (player.alive ? '' : ' eliminated') + '">' +
+        characterCard(player) +
+        '<div class="opp-stats">' +
+          '<span class="hearts">' + heartsFor(player) + '</span>' +
+          '<span>⚡' + player.speed + '</span>' +
+          '<span>🎲' + diceCount(player) + '</span>' +
+        '</div>' +
+        '<div class="opp-elems">' + elemChips + '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function renderOwnPanel() {
+    const container = $('own-panel');
+    if (!container) return;
+    const player = game.players[game.localPlayerId];
+    if (!player) { container.innerHTML = ''; return; }
+
+    const elementsHtml = R.ELEMENT_KEYS.map(function (key) {
+      return elementCard(key, player.elements[key]);
+    }).join('');
+
+    const magicHtml = player.magicCards.length
+      ? player.magicCards.map(function (cardId, index) {
+          return cardFace('magic', cardId, 'hand-card', 'MonopolyUI.useCard(' + index + ')');
+        }).join('')
+      : '<span class="empty-hand">暂无魔法卡</span>';
+
+    container.innerHTML =
+      '<div class="own-character">' + characterCard(player) + '</div>' +
+      '<div class="own-stats">' +
+        '<div class="own-name">' + player.name + (player.alive ? '' : ' · 已出局') + '</div>' +
+        '<div class="own-stat-line"><span class="hearts">' + heartsFor(player) + '</span></div>' +
+        '<div class="own-stat-line"><span class="stat-chip">速度 ' + player.speed + '</span>' +
+          '<span class="stat-chip">骰子 ' + diceCount(player) + '</span></div>' +
+        '<div class="own-stat-line"><span class="stat-chip">位置 #' + player.pos + '</span></div>' +
+      '</div>' +
+      '<div class="own-collection">' +
+        '<div class="collect-row"><span class="collect-label">元素</span>' +
+          '<div class="element-row">' + elementsHtml + '</div></div>' +
+        '<div class="collect-row"><span class="collect-label">魔法手牌</span>' +
+          '<div class="magic-hand">' + magicHtml + '</div></div>' +
+      '</div>' +
+      '<div class="own-decks">' +
+        '<div class="deck-pile" data-deck="magic">' + cardBack('magic') +
+          '<span class="deck-count">' + game.decks.magic.length + '</span>' +
+          '<span class="deck-label">魔法牌堆</span></div>' +
+        '<div class="deck-pile" data-deck="chaos">' + cardBack('chaos') +
+          '<span class="deck-count">' + game.decks.chaos.length + '</span>' +
+          '<span class="deck-label">混沌牌堆</span></div>' +
+      '</div>';
+  }
+
+  function renderLog() {
+    const list = $('log-list');
+    const count = $('log-count');
+    if (!list) return;
+    list.innerHTML = game.logs.map(function (line) {
+      return '<div class="log-entry">' + line + '</div>';
+    }).join('');
+    if (count) count.textContent = game.logs.length + ' 条';
+  }
+
+  function renderFrames() {
+    renderTopbar();
+    renderOpponents();
+    renderOwnPanel();
+    renderLog();
   }
 
   // ---------------------------------------------------------------- 渲染：棋盘
@@ -617,40 +656,6 @@
     return html + '</div>';
   }
 
-  function renderBackpack(player) {
-    if (player.isAI) return '';
-    if (player.magicCards.length === 0) return '';
-    const canUse = BACKPACK_PHASES.indexOf(game.phase) !== -1;
-
-    const buttons = player.magicCards.map(function (cardId, index) {
-      const card = R.MAGIC_CARDS[cardId];
-
-      if (cardId === 'boots') {
-        return '<button class="btn btn-ghost card-chip-btn" disabled title="掷骰后，在组合里选择【风行之靴】使用">' +
-          card.icon + ' ' + card.name + '</button>';
-      }
-      if (cardId === 'shield') {
-        return '<button class="btn btn-ghost card-chip-btn" disabled title="被发起战斗时自动提示使用">' +
-          card.icon + ' ' + card.name + '</button>';
-      }
-
-      let disabled = !canUse;
-      let title = card.desc;
-      if (cardId === 'wine' && player.hp >= player.maxHp) {
-        disabled = true;
-        title = '生命值已满';
-      }
-      if (!canUse) title = '当前阶段不能使用道具';
-
-      return '<button class="btn btn-ghost card-chip-btn card-usable" ' + (disabled ? 'disabled' : '') +
-        ' title="' + title + '" onclick="MonopolyUI.useCard(' + index + ')">' +
-        card.icon + ' ' + card.name + '</button>';
-    }).join('');
-
-    return '<div class="backpack-row">' +
-      '<span class="backpack-label">背包</span>' + buttons + '</div>';
-  }
-
   function tileTypeLabel(tile) {
     if (tile.type === 'magic') return '魔法阵';
     if (tile.type === 'chaos') return '混沌格';
@@ -665,13 +670,12 @@
     const player = actorForPhase();
     if (!player) return;
     const tile = game.tiles[player.pos];
-    const playerElement = R.ELEMENTS[player.element];
     const tileElement = R.ELEMENTS[tile.element];
     const phaseLabel = PHASE_LABELS[game.phase] || game.phase;
 
     let bodyHtml = '';
 
-    if (player.isAI && game.phase !== P.GAME_OVER) {
+    if (player.controller === 'ai' && game.phase !== P.GAME_OVER) {
       bodyHtml =
         '<div class="ai-thinking"><span class="ai-spinner"></span>🤖 <strong>' + player.name +
           '</strong> 正在思考…</div>' +
@@ -837,33 +841,40 @@
         '</div>';
     }
 
-    const logsHtml = game.logs.map(function (line) {
-      return '<div class="log-entry">' + line + '</div>';
-    }).join('');
+    consoleEl.innerHTML = '<div class="console-body">' + bodyHtml + '</div>';
+  }
 
-    consoleEl.innerHTML =
-      '<div class="console-header">' +
-        '<div class="console-title">' +
-          '<span style="color:' + playerElement.hex + ';">● ' + player.name + '</span>' +
-          '<span class="phase-pill">' + phaseLabel + '</span>' +
-          '<span class="round-pill">' + (game.mode === 'ai' ? '人机' : '同屏') + ' · 第 ' + game.round + ' 轮</span>' +
-        '</div>' +
-        '<div class="console-tools">' +
-          '<button class="btn btn-ghost btn-small" onclick="MonopolyUI.showRules()">规则</button>' +
-          '<button class="btn btn-ghost btn-small" onclick="MonopolyUI.saveGame(true)">存档</button>' +
-          '<button class="btn btn-ghost btn-small" onclick="MonopolyUI.loadGame()">读档</button>' +
-          '<button class="btn btn-ghost btn-small" onclick="MonopolyUI.restart()">重置</button>' +
-        '</div>' +
-      '</div>' +
-      renderBackpack(player) +
-      '<div class="console-body">' + bodyHtml + '</div>' +
-      '<div class="log-box">' + logsHtml + '</div>';
+  function battleElementCard(key, side, index, selected, animate) {
+    return '<div class="game-card element elem-' + key + ' draggable' +
+      (selected ? ' selected' : '') + (animate ? ' deal-in' : '') + '" draggable="true"' +
+      ' onclick="MonopolyUI.toggleBattleSelect' + side + '(' + index + ')"' +
+      ' ondragstart="MonopolyUI.battleDragStart(event,\'' + side + '\',' + index + ')"' +
+      ' ondragend="MonopolyUI.battleDragEnd(event)">' +
+      '<div class="card-art">' + R.ELEMENTS[key].icon + '</div>' +
+      '<div class="card-name">' + R.ELEMENTS[key].name + '</div></div>';
+  }
+
+  function battleStaticCard(key) {
+    return '<div class="game-card element elem-' + key + '">' +
+      '<div class="card-art">' + R.ELEMENTS[key].icon + '</div>' +
+      '<div class="card-name">' + R.ELEMENTS[key].name + '</div></div>';
+  }
+
+  function battlePile(player, reserveCount, label) {
+    const total = E.totalElements(player) + reserveCount;
+    const shown = Math.min(6, total);
+    const backs = new Array(shown).fill(0).map(function () { return cardBack('element'); }).join('');
+    return '<div class="reserve-pile"><span class="reserve-pile-label">' + label +
+      ' ×' + total + '</span>' + backs + '</div>';
   }
 
   function renderBattleBody() {
     const battle = game.battle;
     const attacker = game.players[battle.attackerId];
     const defender = game.players[battle.defenderId];
+    const battleKey = game.phase + ':' + battle.attackerId + ':' + battle.defenderId;
+    const animateHand = lastBattleKey !== battleKey;
+    lastBattleKey = battleKey;
 
     const versus =
       '<div class="battle-versus">' +
@@ -874,67 +885,82 @@
           defender.name + '（❤️' + defender.hp + '）</span>' +
       '</div>';
 
+    const hiddenPile = battlePile(defender, battle.reserveB.length, '防守方元素');
+
     let stage = '';
 
     if (game.phase === P.BATTLE_A_PICK) {
-      const cardsA = battle.reserveA.map(function (key, index) {
-        const selected = battle.selectedA.indexOf(index) !== -1;
-        return '<button class="reserve-card elem-' + key + (selected ? ' selected' : '') +
-          '" onclick="MonopolyUI.toggleBattleSelectA(' + index + ')">' +
-          R.ELEMENTS[key].icon + ' ' + R.ELEMENTS[key].name + '</button>';
+      const handA = battle.reserveA.map(function (key, index) {
+        return battleElementCard(key, 'A', index, battle.selectedA.indexOf(index) !== -1, animateHand);
       }).join('');
-      const hiddenB = battle.reserveB.map(function () {
-        return '<div class="reserve-card facedown">🂠 战备</div>';
+      const selectedA = battle.selectedA.map(function (index) {
+        return battleStaticCard(battle.reserveA[index]);
       }).join('');
 
       stage =
-        '<div class="console-hint" style="color:#93c5fd;">请 <strong>' + attacker.name +
-          '</strong> 选择任意张元素出牌（点击选中 / 取消）：</div>' +
-        '<div class="reserve-cards">' + cardsA + '</div>' +
-        '<button class="btn btn-danger" onclick="MonopolyUI.confirmAttackA()">⚔️ 确认攻击 / 放弃攻击</button>' +
-        '<div class="console-hint" style="margin-top:8px;">防守方 ' + defender.name +
-          ' 的战备：</div>' +
-        '<div class="reserve-cards">' + hiddenB + '</div>';
+        '<div class="console-hint" style="color:#93c5fd;">从手牌把元素<strong>拖到攻击区</strong>，也可以点击选择：</div>' +
+        '<div class="battle-arena">' +
+          '<div class="battle-side">' +
+            '<div class="battle-side-title">你的元素手牌</div>' +
+            '<div class="battle-hand">' + handA + '</div>' +
+            battlePile(attacker, battle.reserveA.length, '你的元素') +
+          '</div>' +
+          '<div class="battle-side">' +
+            '<div class="battle-side-title">攻击区</div>' +
+            '<div class="drop-zone" ondragover="MonopolyUI.battleDragOver(event)" ' +
+              'ondragleave="MonopolyUI.battleDragLeave(event)" ' +
+              'ondrop="MonopolyUI.battleDrop(event,\'A\')">' +
+              (selectedA || '<span class="empty-drop">拖入要打出的元素</span>') +
+            '</div>' +
+            '<div class="reserve-pile"><span class="reserve-pile-label">防守方战备</span>' +
+              hiddenPile + '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="battle-actions">' +
+          '<button class="btn btn-danger" onclick="MonopolyUI.confirmAttackA()">⚔️ 确认攻击</button>' +
+          '<button class="btn btn-ghost btn-small" onclick="MonopolyUI.giveUpAttackA()">不出牌</button>' +
+        '</div>';
     } else if (game.phase === P.BATTLE_B_PICK) {
-      const playedA = battle.playedA.map(function (key) {
-        return '<span class="elem-chip elem-' + key + '">' + R.ELEMENTS[key].icon + ' ' +
-          R.ELEMENTS[key].name + '</span>';
+      const playedA = battle.playedA.map(battleStaticCard).join('');
+      const handB = battle.reserveB.map(function (key, index) {
+        return battleElementCard(key, 'B', index, battle.selectedB.indexOf(index) !== -1, animateHand);
       }).join('');
-      const cardsB = battle.reserveB.map(function (key, index) {
-        const selected = battle.selectedB.indexOf(index) !== -1;
-        return '<button class="reserve-card elem-' + key + (selected ? ' selected' : '') +
-          '" onclick="MonopolyUI.toggleBattleSelectB(' + index + ')">' +
-          R.ELEMENTS[key].icon + ' ' + R.ELEMENTS[key].name + '</button>';
+      const selectedB = battle.selectedB.map(function (index) {
+        return battleStaticCard(battle.reserveB[index]);
       }).join('');
 
       stage =
-        '<div class="clash-stage"><span>' + attacker.name + ' 打出了：</span>' +
-          '<div class="chip-row">' + playedA + '</div></div>' +
-        '<div class="console-hint" style="color:#fde047;">请 <strong>' + defender.name +
-          '</strong> 选择完全相同的元素进行防御：</div>' +
-        '<div class="reserve-cards">' + cardsB + '</div>' +
-        '<div class="battle-buttons">' +
+        '<div class="battle-arena">' +
+          '<div class="battle-side">' +
+            '<div class="battle-side-title">' + attacker.name + ' 的攻击</div>' +
+            '<div class="battle-hand">' + (playedA || '<span class="empty-drop">未出牌</span>') + '</div>' +
+          '</div>' +
+          '<div class="battle-side">' +
+            '<div class="battle-side-title">你的防御区</div>' +
+            '<div class="drop-zone" ondragover="MonopolyUI.battleDragOver(event)" ' +
+              'ondragleave="MonopolyUI.battleDragLeave(event)" ' +
+              'ondrop="MonopolyUI.battleDrop(event,\'B\')">' +
+              (selectedB || '<span class="empty-drop">拖入完全相同的手牌</span>') +
+            '</div>' +
+            '<div class="battle-hand">' + handB + '</div>' +
+            battlePile(defender, battle.reserveB.length, '你的元素') +
+          '</div>' +
+        '</div>' +
+        '<div class="battle-actions">' +
           '<button class="btn btn-success" ' + (E.canDefend(game) ? '' : 'disabled') +
             ' onclick="MonopolyUI.confirmDefenseB()">🛡️ 确认防御</button>' +
-          '<button class="btn btn-ghost" onclick="MonopolyUI.giveUpDefenseB()">放弃防御（-1 生命）</button>' +
+          '<button class="btn btn-ghost btn-small" onclick="MonopolyUI.giveUpDefenseB()">放弃防御（-1 生命）</button>' +
         '</div>';
     } else if (game.phase === P.BATTLE_RESULT) {
-      const playedA = battle.playedA.map(function (key) {
-        return '<span class="elem-chip elem-' + key + '">' + R.ELEMENTS[key].icon + ' ' +
-          R.ELEMENTS[key].name + '</span>';
-      }).join('');
-      const playedB = battle.playedB.map(function (key) {
-        return '<span class="elem-chip elem-' + key + '">' + R.ELEMENTS[key].icon + ' ' +
-          R.ELEMENTS[key].name + '</span>';
-      }).join('');
+      const playedA = battle.playedA.map(battleStaticCard).join('');
+      const playedB = battle.playedB.map(battleStaticCard).join('');
 
-      const clash = (battle.playedA.length > 0 || battle.playedB.length > 0)
-        ? '<div class="clash-stage"><div class="chip-row">' + (playedA || '放弃出牌') +
-            '</div><span class="vs-mark">VS</span><div class="chip-row">' +
-            (playedB || '未出牌') + '</div></div>'
-        : '';
-
-      stage = clash +
+      stage =
+        '<div class="clash-stage">' +
+          '<div class="chip-row">' + (playedA || '放弃出牌') + '</div>' +
+          '<span class="vs-mark">VS</span>' +
+          '<div class="chip-row">' + (playedB || '未出牌') + '</div>' +
+        '</div>' +
         '<div class="battle-message">' + battle.lastOutcome.message + '</div>' +
         '<button class="btn btn-primary" onclick="MonopolyUI.finishBattle()">结束战斗</button>';
     }
@@ -943,7 +969,7 @@
   }
 
   function renderAll() {
-    renderHUDs();
+    renderFrames();
     renderBoard();
   }
 
@@ -963,6 +989,92 @@
     modal.setAttribute('aria-hidden', 'true');
   }
 
+  // ---------------------------------------------------------------- 卡牌动画 / 拖拽
+
+  function playDrawAnimation(card, kind) {
+    const layer = $('card-layer');
+    if (!layer || !card) return;
+    const source = document.querySelector('.deck-pile[data-deck="' + kind + '"] .game-card');
+    const sourceRect = source ? source.getBoundingClientRect() : null;
+
+    const el = document.createElement('div');
+    el.className = 'flying-card';
+    el.innerHTML =
+      '<div class="flying-inner">' +
+        '<div class="flying-face flying-back">E</div>' +
+        '<div class="flying-face flying-front">' + cardFace(kind, card.id || card.key, '') + '</div>' +
+      '</div>';
+
+    const width = 120;
+    const height = 180;
+    el.style.left = '0px';
+    el.style.top = '0px';
+    layer.appendChild(el);
+
+    const startX = sourceRect ? sourceRect.left + sourceRect.width / 2 - width / 2 : window.innerWidth - 220;
+    const startY = sourceRect ? sourceRect.top + sourceRect.height / 2 - height / 2 : window.innerHeight - 240;
+    const endX = window.innerWidth / 2 - width / 2;
+    const endY = Math.max(60, window.innerHeight * 0.26);
+
+    if (typeof el.animate === 'function') {
+      el.animate([
+        { transform: 'translate(' + startX + 'px,' + startY + 'px) scale(0.22) rotate(-8deg)', opacity: 0.2 },
+        { transform: 'translate(' + endX + 'px,' + endY + 'px) scale(1) rotate(0deg)', opacity: 1 }
+      ], { duration: 430, easing: 'cubic-bezier(.2,.9,.25,1)', fill: 'forwards' });
+    } else {
+      el.style.transform = 'translate(' + endX + 'px,' + endY + 'px)';
+    }
+
+    setTimeout(function () { el.classList.add('flipped'); }, 360);
+    setTimeout(function () {
+      if (typeof el.animate === 'function') {
+        el.animate([
+          { transform: 'translate(' + endX + 'px,' + endY + 'px) scale(1)', opacity: 1 },
+          { transform: 'translate(' + endX + 'px,' + (endY - 30) + 'px) scale(0.9)', opacity: 0 }
+        ], { duration: 320, easing: 'ease-in', fill: 'forwards' });
+      }
+      setTimeout(function () { el.remove(); }, 340);
+    }, 1250);
+  }
+
+  function battleDragStart(event, side, index) {
+    battleDrag = { side: side, index: index };
+    if (event && event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      try { event.dataTransfer.setData('text/plain', side + ':' + index); } catch (error) { /* ignore */ }
+    }
+    if (event && event.currentTarget) event.currentTarget.classList.add('dragging');
+  }
+
+  function battleDragEnd(event) {
+    if (event && event.currentTarget) event.currentTarget.classList.remove('dragging');
+    battleDrag = null;
+    const zones = document.querySelectorAll('.drop-zone.drag-over');
+    for (let i = 0; i < zones.length; i += 1) zones[i].classList.remove('drag-over');
+  }
+
+  function battleDragOver(event) {
+    if (event) event.preventDefault();
+    if (event && event.currentTarget) event.currentTarget.classList.add('drag-over');
+  }
+
+  function battleDragLeave(event) {
+    if (event && event.currentTarget) event.currentTarget.classList.remove('drag-over');
+  }
+
+  function battleDrop(event, side) {
+    if (event) event.preventDefault();
+    if (event && event.currentTarget) event.currentTarget.classList.remove('drag-over');
+    if (!battleDrag || battleDrag.side !== side) return;
+    const index = battleDrag.index;
+    battleDrag = null;
+    if (side === 'A') {
+      if (E.toggleBattleSelectA(game, index)) renderConsole();
+    } else if (side === 'B') {
+      if (E.toggleBattleSelectB(game, index)) renderConsole();
+    }
+  }
+
   // ---------------------------------------------------------------- 对外 API（给 inline onclick 用）
 
   const UI = {
@@ -973,7 +1085,6 @@
     restart: restart,
     saveGame: saveGame,
     loadGame: loadGame,
-    closePrivacy: closePrivacy,
     showRules: showRules,
     hideRules: hideRules,
     // 调试 / 自动化测试用：拿到当前状态并强制重绘。
@@ -1000,7 +1111,6 @@
       if (E.teleport(game, index)) {
         renderAll();
         persist();
-        maybeShowBattlePrivacy();
       }
     },
     build: function () { act(E.build); },
@@ -1022,20 +1132,31 @@
       if (!canHumanAct()) return;
       const result = E.drawChaosCard(game);
       if (!result || result.ok === false) return;
-      if (result.card) toast('混沌卡：' + result.card.name + ' · ' + result.card.desc);
+      if (result.card) {
+        toast('混沌卡：' + result.card.name + ' · ' + result.card.desc);
+        playDrawAnimation(result.card, 'chaos');
+      }
       renderAll();
       persist();
       scheduleAI(300);
     },
     extract: function () { act(E.extract); },
-    alchemy: function () { act(E.alchemy); },
+    alchemy: function () {
+      if (!canHumanAct()) return;
+      const result = E.alchemy(game);
+      if (!result || result.ok === false) return;
+      renderAll();
+      if (result.card) playDrawAnimation(result.card, 'magic');
+      persist();
+      scheduleAI(300);
+    },
     skipAction: function () { act(E.skipAction); },
     startBattle: function (defenderId) {
       if (!canHumanAct()) return;
       if (!E.startBattle(game, defenderId)) return;
+      lastBattleKey = null;
       renderAll();
       persist();
-      maybeShowBattlePrivacy();
       scheduleAI(500);
     },
     useShield: function () {
@@ -1050,7 +1171,6 @@
       if (!E.declineShield(game)) return;
       renderAll();
       persist();
-      maybeShowBattlePrivacy();
       scheduleAI(500);
     },
     skipBattle: function () { act(E.skipBattle); },
@@ -1067,7 +1187,14 @@
       if (!E.confirmAttackA(game)) return;
       renderAll();
       persist();
-      maybeShowBattlePrivacy();
+      scheduleAI(500);
+    },
+    giveUpAttackA: function () {
+      if (!canHumanAct() || !game.battle) return;
+      game.battle.selectedA = [];
+      if (!E.confirmAttackA(game)) return;
+      renderAll();
+      persist();
       scheduleAI(500);
     },
     confirmDefenseB: function () {
@@ -1091,7 +1218,12 @@
       persist();
       scheduleAI(400);
     },
-    endTurn: function () { act(E.endTurn); }
+    endTurn: function () { act(E.endTurn); },
+    battleDragStart: battleDragStart,
+    battleDragEnd: battleDragEnd,
+    battleDragOver: battleDragOver,
+    battleDragLeave: battleDragLeave,
+    battleDrop: battleDrop
   };
 
   root.MonopolyUI = UI;

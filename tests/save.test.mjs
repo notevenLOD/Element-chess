@@ -29,7 +29,11 @@ test('存档：基本状态 / 建筑 / 卡牌 / 模式 / AI 标记完整往返',
   assert.equal(restored.round, 7);
   assert.equal(restored.mode, 'ai');
   assert.equal(restored.players[1].isAI, true);
+  assert.equal(restored.players[1].controller, 'ai');
   assert.equal(restored.players[0].isAI, false);
+  assert.equal(restored.players[0].controller, 'human');
+  assert.deepEqual(restored.decks, game.decks, '两套牌堆完整保存');
+  assert.equal(restored.localPlayerId, 0);
   assert.equal(restored.players[0].elements.fire, 9);
   assert.deepEqual(restored.players[0].magicCards, ['eye', 'wine']);
   assert.deepEqual(restored.tiles[3].building, { owner: 1, level: 3 });
@@ -40,7 +44,7 @@ test('存档：基本状态 / 建筑 / 卡牌 / 模式 / AI 标记完整往返',
 });
 
 test('存档：RNG 状态可以精确续上，读档后随机序列一致', function () {
-  const game = E.createGame({ mode: 'hotseat', rng: E.makeRng(99) });
+  const game = E.createGame({ mode: 'ai', rng: E.makeRng(99) });
   E.rollDice(game);
 
   const { restored } = roundTrip(game);

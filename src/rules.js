@@ -80,6 +80,7 @@
     START_ELEMENTS: 4,        // 本色元素
     START_RANDOM_ELEMENTS: 4, // 额外随机元素
     RESERVE_SIZE: 4,          // 战斗时最多抽取的战备数量
+    DECK_COPIES: 8,           // 每种魔法卡 / 混沌卡的副本数
     TOLL_PER_LEVEL: 1,        // 每级建筑收几个元素（暂为 1）
     MAX_LOGS: 50
   };
