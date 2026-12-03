@@ -6,7 +6,7 @@
 
 ## 直接开玩
 
-双击 **`dist/四元素大富翁.html`**。单文件、离线、无需安装，推荐 Edge / Chrome。
+双击 **`dist/Element-chess.html`**。单文件、离线、无需安装，推荐 Edge / Chrome。
 
 打开后选择模式：
 
@@ -30,7 +30,7 @@
 
 ```
 monopoly/
-├─ dist/四元素大富翁.html     ← 构建产物，双击即玩（单文件）
+├─ dist/Element-chess.html     ← 构建产物，双击即玩（单文件）
 ├─ index.html                 ← 开发入口（开始界面 / 隐私遮罩 / 引用 src）
 ├─ src/
 │  ├─ rules.js                规则常量：元素、卡牌、棋盘、数值
@@ -54,7 +54,7 @@ monopoly/
 ```bash
 npm test          # 41 项：引擎 + 随机对局 + 存档 + AI
 npm run test:ui   # UI 冒烟测试（最小 DOM 桩，无浏览器）
-npm run build     # 重新生成 dist/四元素大富翁.html
+npm run build     # 重新生成 dist/Element-chess.html
 ```
 
 ### 改哪里

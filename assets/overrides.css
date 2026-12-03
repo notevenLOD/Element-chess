@@ -1,0 +1,381 @@
+/*
+ * 四元素大富翁 · 新增样式
+ * ------------------------------------------------------------------
+ * 原版样式完整保留在 style.css；这里只放接手改造新增的组件，
+ * 方便对比原版、也方便以后单独回滚。
+ */
+
+/* ---------- 玩家 HUD 补充 ---------- */
+.hud-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+.hud-elements {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+.player-card.horizontal .hud-elements { align-items: flex-end; }
+.player-card.vertical .hud-elements { align-items: flex-start; }
+
+/* ---------- 控制台常用件 ---------- */
+.console-hint {
+  font-size: 12px;
+  color: #cbd5e1;
+  text-align: center;
+  line-height: 1.5;
+}
+.btn-big { padding: 12px 26px; font-size: 15px; }
+.btn-small { padding: 4px 10px; font-size: 11px; }
+.select-footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--text-muted);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.moving-text {
+  font-size: 15px;
+  font-weight: 700;
+  color: #38bdf8;
+  animation: pulse 1.1s infinite;
+}
+.console-tools { display: flex; gap: 6px; flex-shrink: 0; }
+.round-pill {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #0f172a;
+  border: 1px solid #334155;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+/* ---------- 背包 ---------- */
+.backpack-row {
+  display: flex;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid #334155;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+}
+.backpack-label {
+  font-size: 10px;
+  color: #94a3b8;
+  letter-spacing: 1px;
+  margin-right: 2px;
+}
+.card-chip-btn { padding: 4px 8px; font-size: 11px; }
+.card-usable { border: 1px solid #a855f7; color: #ddd6fe; }
+
+/* ---------- 战斗 ---------- */
+.battle-title { font-size: 13px; font-weight: 700; color: #fca5a5; text-align: center; }
+.battle-buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+}
+.battle-message {
+  font-size: 12px;
+  text-align: center;
+  color: #f8fafc;
+  line-height: 1.5;
+  margin: 6px 0;
+}
+.chip-row { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
+.vs-mark { font-weight: 900; color: #f87171; }
+.reserve-card.selected {
+  box-shadow: 0 0 14px #fff;
+  transform: translateY(-4px) scale(1.05);
+  border-color: #fff;
+}
+.reserve-card { color: #f8fafc; background: #273549; }
+.reserve-card.elem-fire { border-color: var(--fire-color); }
+.reserve-card.elem-water { border-color: var(--water-color); }
+.reserve-card.elem-thunder { border-color: var(--thunder-color); }
+.reserve-card.elem-wind { border-color: var(--wind-color); }
+
+/* ---------- 结算 ---------- */
+.gameover-box { text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.gameover-title { font-size: 20px; font-weight: 900; color: #fde047; }
+
+/* ---------- 规则弹窗 ---------- */
+.rules-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(2, 6, 23, 0.82);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+.rules-modal.hidden { display: none; }
+.rules-panel {
+  width: min(760px, 100%);
+  max-height: 88vh;
+  overflow-y: auto;
+  background: #1e293b;
+  border: 1px solid #475569;
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  padding: 18px 22px 20px;
+}
+.rules-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #334155;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+}
+.rules-head h2 { font-size: 18px; }
+.rules-close {
+  background: transparent;
+  border: 1px solid #475569;
+  color: #cbd5e1;
+  border-radius: 8px;
+  width: 30px;
+  height: 30px;
+  cursor: pointer;
+}
+.rules-close:hover { background: #334155; }
+.rules-body { font-size: 13px; line-height: 1.7; color: #cbd5e1; }
+.rules-body h3 {
+  font-size: 14px;
+  color: #f8fafc;
+  margin: 14px 0 6px;
+  padding-left: 8px;
+  border-left: 3px solid #38bdf8;
+}
+.rules-body p { margin: 4px 0; }
+.rules-body ul { margin: 4px 0 4px 20px; }
+.rules-body li { margin: 2px 0; }
+.rules-body strong { color: #f8fafc; }
+.rules-body .warn { color: #fca5a5; }
+.rules-foot { display: flex; justify-content: flex-end; margin-top: 16px; }
+.rules-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-top: 6px; }
+.rules-card {
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+/* ---------- 混沌格 / 祈祷选择 ---------- */
+.tile.chaos {
+  background:
+    radial-gradient(circle at 50% 50%, rgba(192, 132, 252, 0.30), rgba(88, 28, 135, 0.45) 65%),
+    repeating-conic-gradient(from 0deg,
+      rgba(168, 85, 247, 0.22) 0deg 14deg,
+      rgba(14, 165, 233, 0.16) 14deg 28deg);
+  border-color: rgba(192, 132, 252, 0.75);
+  box-shadow: inset 0 0 14px rgba(168, 85, 247, 0.35);
+}
+.tile.chaos .tile-top { color: #e9d5ff; }
+.chaos-choice {
+  border-color: #a855f7 !important;
+  background: rgba(168, 85, 247, 0.16);
+}
+.chaos-choice:hover:not(:disabled) {
+  border-color: #d8b4fe !important;
+  box-shadow: 0 0 16px rgba(168, 85, 247, 0.35);
+}
+.pray-row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.pray-pick {
+  width: 92px;
+  padding: 10px 6px;
+  border-radius: 10px;
+  border: 1.5px solid #475569;
+  background: #273549;
+  color: #f8fafc;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font: inherit;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+.pray-pick:hover { transform: translateY(-3px); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4); }
+.pray-pick.elem-fire { border-color: var(--fire-color); }
+.pray-pick.elem-water { border-color: var(--water-color); }
+.pray-pick.elem-thunder { border-color: var(--thunder-color); }
+.pray-pick.elem-wind { border-color: var(--wind-color); }
+.pray-icon { font-size: 22px; line-height: 1.2; }
+.pray-name { font-size: 13px; font-weight: 800; }
+.pray-count { font-size: 10px; color: #94a3b8; }
+
+/* ---------- 轻提示 ---------- */
+.hidden { display: none !important; }
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  transform: translate(-50%, 12px);
+  background: #0f172a;
+  border: 1px solid #475569;
+  color: #f8fafc;
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-size: 12px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  z-index: 300;
+  max-width: 90vw;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- 窄屏兜底 ---------- */
+@media (max-width: 700px) {
+  body { padding: 6px; align-items: flex-start; }
+  .arena-wrapper { gap: 6px; }
+  .console-header { flex-wrap: wrap; }
+  .console-title { font-size: 13px; }
+  .player-name { font-size: 13px; }
+  /* 窄屏下横向卡片改为上下堆叠，避免元素条把名字挤成竖排 */
+  .player-card.horizontal { flex-direction: column; align-items: stretch; gap: 6px; }
+  .player-card.horizontal .hud-elements { align-items: flex-start; }
+  .hud-meta { gap: 6px; }
+  .start-title { font-size: 30px; }
+  .mode-card { padding: 13px 14px; }
+}
+
+/* ---------- AI 标记 / 思考 ---------- */
+.ai-tag {
+  font-size: 9px;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: #0ea5e9;
+  color: #0f172a;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+}
+.ai-thinking {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: #38bdf8;
+  font-weight: 700;
+}
+.ai-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(56, 189, 248, 0.25);
+  border-top-color: #38bdf8;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- 开始界面 ---------- */
+.start-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 250;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background:
+    radial-gradient(circle at 50% 18%, rgba(37, 99, 235, 0.18) 0%, transparent 55%),
+    radial-gradient(circle at 50% 20%, #1e293b 0%, #070b14 70%);
+}
+.start-panel { width: min(460px, 100%); text-align: center; }
+.start-kicker {
+  font-size: 10px;
+  letter-spacing: 4px;
+  color: #38bdf8;
+  font-weight: 800;
+  opacity: 0.9;
+}
+.start-title {
+  font-size: 36px;
+  font-weight: 900;
+  letter-spacing: 2px;
+  margin: 8px 0 4px;
+  background: linear-gradient(120deg, #f8fafc, #93c5fd 55%, #c084fc);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.start-subtitle { font-size: 12px; color: #94a3b8; margin-bottom: 22px; }
+.mode-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  text-align: left;
+  background: rgba(30, 41, 59, 0.92);
+  border: 1.5px solid #334155;
+  border-radius: 14px;
+  padding: 16px 18px;
+  margin: 10px 0;
+  color: #f8fafc;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+  font: inherit;
+}
+.mode-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4);
+}
+.mode-ai { border-color: rgba(56, 189, 248, 0.55); }
+.mode-ai:hover { border-color: #38bdf8; box-shadow: 0 0 22px rgba(56, 189, 248, 0.22); }
+.mode-human { border-color: rgba(168, 85, 247, 0.45); }
+.mode-human:hover { border-color: #c084fc; box-shadow: 0 0 22px rgba(168, 85, 247, 0.22); }
+.mode-icon { font-size: 28px; flex-shrink: 0; }
+.mode-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.mode-copy strong { font-size: 16px; }
+.mode-copy small { font-size: 12px; color: #94a3b8; line-height: 1.4; }
+.start-continue { width: 100%; margin-top: 10px; }
+.start-note { font-size: 11px; color: #64748b; line-height: 1.6; margin-top: 16px; }
+
+/* ---------- 战斗隐私遮罩 ---------- */
+.privacy-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 240;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(2, 6, 23, 0.97);
+  backdrop-filter: blur(8px);
+}
+.privacy-panel {
+  width: min(420px, 100%);
+  text-align: center;
+  background: #111c30;
+  border: 1px solid #334155;
+  border-radius: 16px;
+  padding: 26px 24px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.7);
+}
+.privacy-icon { font-size: 44px; line-height: 1; }
+.privacy-kicker {
+  margin-top: 8px;
+  font-size: 10px;
+  letter-spacing: 3px;
+  color: #38bdf8;
+  font-weight: 800;
+}
+.privacy-panel h2 { font-size: 22px; margin: 8px 0 10px; }
+.privacy-panel p { font-size: 13px; color: #94a3b8; line-height: 1.7; margin-bottom: 18px; }

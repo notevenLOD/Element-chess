@@ -1,0 +1,12 @@
+{
+  "name": "elemental-monopoly",
+  "version": "1.2.0",
+  "private": true,
+  "type": "module",
+  "description": "四元素大富翁 · 魔法阵战略版（原 Gemini 单文件项目，已接手重构）",
+  "scripts": {
+    "test": "node --test tests/",
+    "test:ui": "node tests/ui.smoke.mjs",
+    "build": "node tools/build.mjs"
+  }
+}

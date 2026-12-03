@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>四元素大富翁 - 魔法阵战略版</title>
+  <style>
+    :root {
+      --bg-dark: #0f172a;
+      --bg-panel: #1e293b;
+      --bg-card: #273549;
+      --border-subtle: #334155;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+
+      --fire-color: #ef4444;
+      --fire-bg: rgba(239, 68, 68, 0.16);
+      --fire-border: rgba(239, 68, 68, 0.55);
+
+      --water-color: #3b82f6;
+      --water-bg: rgba(59, 130, 246, 0.16);
+      --water-border: rgba(59, 130, 246, 0.55);
+
+      --thunder-color: #eab308;
+      --thunder-bg: rgba(234, 179, 8, 0.16);
+      --thunder-border: rgba(234, 179, 8, 0.55);
+
+      --wind-color: #22c55e;
+      --wind-bg: rgba(34, 197, 94, 0.16);
+      --wind-border: rgba(34, 197, 94, 0.55);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: radial-gradient(circle at center, #172033 0%, #0b1120 100%);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 10px;
+      overflow-x: hidden;
+    }
+
+    .arena-wrapper {
+      display: grid;
+      grid-template-columns: 220px minmax(520px, 680px) 220px;
+      grid-template-rows: auto minmax(520px, 680px) auto;
+      gap: 10px;
+      align-items: center;
+      justify-items: center;
+      max-width: 1160px;
+      width: 100%;
+    }
+
+    .hud-top { grid-column: 2; grid-row: 1; width: 100%; }
+    .hud-bottom { grid-column: 2; grid-row: 3; width: 100%; }
+    .hud-left { grid-column: 1; grid-row: 2; width: 100%; height: 100%; display: flex; align-items: center; }
+    .hud-right { grid-column: 3; grid-row: 2; width: 100%; height: 100%; display: flex; align-items: center; }
+    .board-container { grid-column: 2; grid-row: 2; width: 100%; aspect-ratio: 1 / 1; }
+
+    .player-card {
+      background: var(--bg-panel);
+      border: 2px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 10px 14px;
+      width: 100%;
+      transition: all 0.25s ease;
+      position: relative;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    }
+    .player-card.active-turn { transform: translateY(-2px); box-shadow: 0 0 20px rgba(255, 255, 255, 0.16); }
+    .player-card.eliminated { opacity: 0.42; filter: grayscale(0.8); }
+    .player-card.horizontal { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .player-card.vertical { display: flex; flex-direction: column; gap: 8px; }
+
+    .player-header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .player-badge { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 8px currentColor; }
+    .player-name { font-weight: 700; font-size: 14px; }
+    .turn-tag { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: #f59e0b; color: #0f172a; font-weight: 800; animation: pulse 1.6s infinite; }
+    .player-pos { font-size: 11px; color: var(--text-muted); }
+    .hp-bar { display: flex; align-items: center; gap: 4px; font-size: 13px; }
+    .hp-label { font-size: 11px; color: var(--text-muted); margin-right: 2px; }
+
+    .elements-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+    .elem-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 6px; font-size: 11px; font-weight: 700; border: 1px solid transparent; }
+    .elem-fire { background: var(--fire-bg); border-color: var(--fire-border); color: #fca5a5; }
+    .elem-water { background: var(--water-bg); border-color: var(--water-border); color: #93c5fd; }
+    .elem-thunder { background: var(--thunder-bg); border-color: var(--thunder-border); color: #fde047; }
+    .elem-wind { background: var(--wind-bg); border-color: var(--wind-border); color: #86efac; }
+    
+    .magic-card-chip { background: #3b0764; border-color: #a855f7; color: #ddd6fe; padding: 2px 6px; font-size: 11px; border-radius: 6px; display: inline-flex; border: 1px solid; }
+
+    .board { width: 100%; height: 100%; display: grid; grid-template-columns: repeat(11, 1fr); grid-template-rows: repeat(11, 1fr); gap: 3px; background: #0b1120; padding: 6px; border-radius: 14px; border: 2px solid #334155; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.6); }
+    .tile { position: relative; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.12); display: flex; flex-direction: column; justify-content: space-between; padding: 2px 3px; overflow: hidden; transition: transform 0.15s ease, box-shadow 0.15s ease; background-position: center; }
+    
+    .tile.fire { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Cpath d='M0 20 L10 0 L20 20' fill='rgba(239,68,68,0.1)'/%3E%3C/svg%3E"), linear-gradient(145deg, rgba(239, 68, 68, 0.25), rgba(127, 29, 29, 0.4)); border-color: rgba(239, 68, 68, 0.5); }
+    .tile.water { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='10' cy='10' r='8' fill='none' stroke='rgba(59,130,246,0.15)' stroke-width='1.5'/%3E%3C/svg%3E"), linear-gradient(145deg, rgba(59, 130, 246, 0.25), rgba(30, 58, 138, 0.4)); border-color: rgba(59, 130, 246, 0.5); }
+    .tile.thunder { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M12 0 L6 12 L14 12 L10 24 L18 10 L10 10 Z' fill='rgba(234,179,8,0.12)'/%3E%3C/svg%3E"), linear-gradient(145deg, rgba(234, 179, 8, 0.25), rgba(113, 63, 18, 0.4)); border-color: rgba(234, 179, 8, 0.5); }
+    .tile.wind { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30'%3E%3Cpath d='M0 15 Q 7.5 0, 15 15 T 30 15' fill='none' stroke='rgba(34,197,94,0.15)' stroke-width='1.5'/%3E%3C/svg%3E"), linear-gradient(145deg, rgba(34, 197, 94, 0.25), rgba(20, 83, 45, 0.4)); border-color: rgba(34, 197, 94, 0.5); }
+    
+    /* 荒地与魔法阵 */
+    .tile.wasteland { background: repeating-linear-gradient(45deg, rgba(30, 41, 59, 0.6), rgba(30, 41, 59, 0.6) 5px, rgba(51, 65, 85, 0.6) 5px, rgba(51, 65, 85, 0.6) 10px); border-color: rgba(71, 85, 105, 0.8); }
+    .tile.magic { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='42' fill='none' stroke='%23d8b4fe' stroke-width='2' opacity='0.7'/%3E%3Cpolygon points='50,8 86,70 14,70' fill='none' stroke='%23d8b4fe' stroke-width='1.5' opacity='0.7'/%3E%3Cpolygon points='50,92 14,30 86,30' fill='none' stroke='%23d8b4fe' stroke-width='1.5' opacity='0.7'/%3E%3Ccircle cx='50' cy='50' r='24' fill='none' stroke='%23d8b4fe' stroke-width='1.5' opacity='0.7'/%3E%3Ccircle cx='50' cy='50' r='6' fill='%23d8b4fe' opacity='0.8'/%3E%3C/svg%3E"), radial-gradient(circle at center, rgba(147, 51, 234, 0.35), rgba(88, 28, 135, 0.5)); background-size: 85%, auto; background-position: center; background-repeat: no-repeat; border-color: rgba(168, 85, 247, 0.7); box-shadow: inset 0 0 12px rgba(168, 85, 247, 0.3); }
+
+    .tile.corner { border-width: 2px; }
+    .tile.current-highlight { box-shadow: inset 0 0 12px rgba(255, 255, 255, 0.65), 0 0 10px rgba(255, 255, 255, 0.45); z-index: 2; }
+    
+    .tile.targeting-cursor { cursor: crosshair; }
+    .tile.targeting-cursor:hover { box-shadow: inset 0 0 20px rgba(52, 211, 153, 0.9), 0 0 12px rgba(52, 211, 153, 0.6) !important; border-color: #34d399 !important; z-index: 10; }
+
+    .tile-top { display: flex; justify-content: space-between; align-items: center; font-size: 9px; line-height: 1; opacity: 0.9; }
+    .tile-idx { font-weight: 700; color: #e2e8f0; }
+    .tile-building { font-size: 9px; font-weight: 800; padding: 1px 3px; border-radius: 4px; text-align: center; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); white-space: nowrap; overflow: hidden; }
+    .pawns-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px; justify-items: center; align-items: center; min-height: 18px; }
+    .pawn { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #ffffff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.85); transition: transform 0.15s ease; }
+    .pawn.active-pawn { transform: scale(1.22); box-shadow: 0 0 8px #fff; }
+
+    .center-console { grid-column: 2 / 11; grid-row: 2 / 11; background: radial-gradient(circle at top, #1e293b 0%, #0f172a 100%); border-radius: 10px; border: 1px solid #334155; padding: 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; overflow: hidden; }
+    .console-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 8px; gap: 6px; }
+    .console-title { font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+    .phase-pill { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: #334155; color: #e2e8f0; font-weight: 600; }
+    
+    .counter-guide { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; font-size: 11px; background: rgba(15, 23, 42, 0.7); padding: 5px 8px; border-radius: 8px; border: 1px solid #283548; color: #cbd5e1; }
+    .console-body { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 10px; overflow-y: auto; padding: 4px; }
+    
+    .dice-action-row { display: flex; justify-content: center; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .pick-card { width: 66px; height: 74px; background: var(--bg-card); border: 2px solid #475569; border-radius: 12px; display: flex; flex-direction: column; justify-content: center; align-items: center; cursor: pointer; transition: all 0.18s ease; position: relative; }
+    .pick-card:hover { border-color: #94a3b8; transform: translateY(-2px); }
+    .pick-card.selected { border-color: #38bdf8; background: rgba(56, 189, 248, 0.18); box-shadow: 0 0 14px rgba(56, 189, 248, 0.4); transform: translateY(-3px); }
+    .pick-card.selected::after { content: "✓"; position: absolute; top: -7px; right: -7px; width: 18px; height: 18px; border-radius: 50%; background: #38bdf8; color: #0f172a; font-size: 11px; font-weight: 900; display: flex; align-items: center; justify-content: center; }
+    .dice-num { font-size: 26px; font-weight: 900; color: #f8fafc; }
+    .dice-face { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); gap: 2px; width: 34px; height: 34px; background: #f8fafc; border-radius: 6px; padding: 3px; box-shadow: inset 0 0 6px rgba(0,0,0,0.3); }
+    .dice-dot { width: 6px; height: 6px; background: #0f172a; border-radius: 50%; align-self: center; justify-self: center; transition: opacity 0.2s; }
+    .pick-label { font-size: 11px; color: var(--text-muted); margin-top: 2px; font-weight: 600; }
+    .action-option-card { border-color: #a855f7; background: rgba(168, 85, 247, 0.14); }
+    .action-option-card.selected { border-color: #d8b4fe; background: rgba(168, 85, 247, 0.32); box-shadow: 0 0 14px rgba(168, 85, 247, 0.5); }
+    .boots-option-card { border-color: #10b981; background: rgba(16, 185, 129, 0.14); }
+    .boots-option-card.selected { border-color: #34d399; background: rgba(16, 185, 129, 0.32); box-shadow: 0 0 14px rgba(16, 185, 129, 0.5); }
+    .steps-display { font-size: 18px; font-weight: 800; color: #38bdf8; letter-spacing: 0.5px; }
+
+    .btn { padding: 8px 16px; border-radius: 9px; border: none; font-size: 13px; font-weight: 700; cursor: pointer; transition: all 0.16s ease; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none !important; }
+    .btn-primary { background: linear-gradient(135deg, #3b82f6, #2563eb); color: #fff; box-shadow: 0 4px 12px rgba(37, 99, 235, 0.4); }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn-success { background: linear-gradient(135deg, #22c55e, #16a34a); color: #fff; }
+    .btn-success:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn-warning { background: linear-gradient(135deg, #f59e0b, #d97706); color: #0f172a; }
+    .btn-warning:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn-danger { background: linear-gradient(135deg, #ef4444, #dc2626); color: #fff; }
+    .btn-danger:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn-ghost { background: #334155; color: #e2e8f0; }
+    .btn-ghost:hover:not(:disabled) { background: #475569; }
+
+    .action-choices { display: flex; gap: 8px; width: 100%; justify-content: center; flex-wrap: wrap; }
+    .action-choice-btn { background: var(--bg-card); border: 1.5px solid #475569; border-radius: 10px; padding: 8px 6px; color: var(--text-main); cursor: pointer; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; transition: all 0.16s ease; min-width: 90px; }
+    .action-choice-btn:hover:not(:disabled) { border-color: #38bdf8; background: #2f4058; transform: translateY(-2px); }
+    .action-choice-btn:disabled { opacity: 0.42; cursor: not-allowed; filter: grayscale(1); }
+    .action-choice-title { font-size: 13px; font-weight: 800; }
+    .action-choice-desc { font-size: 11px; color: var(--text-muted); line-height: 1.3; }
+
+    .battle-box { width: 100%; background: rgba(15, 23, 42, 0.85); border: 1.5px solid #ef4444; border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+    .battle-versus { display: flex; justify-content: space-around; align-items: center; width: 100%; font-size: 13px; font-weight: 700; }
+    .reserve-cards { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+    .reserve-card { padding: 8px 12px; border-radius: 10px; font-size: 13px; font-weight: 800; border: 2px solid; cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease; }
+    .reserve-card:hover { transform: translateY(-3px) scale(1.04); box-shadow: 0 4px 12px rgba(255, 255, 255, 0.25); }
+    .reserve-card.facedown { background: #1e293b; border-color: #64748b; color: #94a3b8; cursor: default; }
+    .reserve-card.facedown:hover { transform: none; box-shadow: none; }
+    .clash-stage { display: flex; align-items: center; gap: 14px; padding: 6px 14px; background: #1e293b; border-radius: 10px; border: 1px solid #475569; }
+
+    .log-box { height: 86px; background: rgba(11, 17, 32, 0.85); border: 1px solid #283548; border-radius: 8px; padding: 6px 10px; font-size: 11px; color: #cbd5e1; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+    .log-entry { line-height: 1.35; border-bottom: 1px dashed rgba(148, 163, 184, 0.12); padding-bottom: 2px; }
+
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.65; } }
+
+    @media (max-width: 980px) {
+      .arena-wrapper { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto auto; }
+      .hud-top { grid-column: 1; grid-row: 1; }
+      .hud-right { grid-column: 2; grid-row: 1; }
+      .hud-left { grid-column: 1; grid-row: 2; }
+      .hud-bottom { grid-column: 2; grid-row: 2; }
+      .board-container { grid-column: 1 / 3; grid-row: 3; max-width: 600px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="arena-wrapper">
+    <div class="hud-top" id="hud-2"></div>
+    <div class="hud-left" id="hud-1"></div>
+    <div class="board-container">
+      <div class="board" id="board"></div>
+    </div>
+    <div class="hud-right" id="hud-3"></div>
+    <div class="hud-bottom" id="hud-0"></div>
+  </div>
+
+  <script>
+    const ELEMENTS = {
+      fire:    { key: 'fire',    name: '火', colorName: '红色', icon: '🔥', hex: '#ef4444' },
+      water:   { key: 'water',   name: '水', colorName: '蓝色', icon: '💧', hex: '#3b82f6' },
+      thunder: { key: 'thunder', name: '雷', colorName: '黄色', icon: '⚡', hex: '#eab308' },
+      wind:    { key: 'wind',    name: '风', colorName: '绿色', icon: '🌪️', hex: '#22c55e' },
+      none:    { key: 'none',    name: '无', colorName: '无色', icon: '⚪', hex: '#94a3b8' }
+    };
+
+    const ELEMENT_KEYS = ['fire', 'water', 'thunder', 'wind'];
+
+    const MAGIC_CARDS = {
+        eye: { id: 'eye', name: '命运之眼', desc: '永久增加1个投掷骰子数量。', icon: '👁️' },
+        wine: { id: 'wine', name: '生命之酒', desc: '恢复 1 点生命值。', icon: '🍷' },
+        boots: { id: 'boots', name: '风行之靴', desc: '掷骰后使用(占1速度)，移动到任意格。', icon: '👢' },
+        shield: { id: 'shield', name: '战神之盾', desc: '被发起战斗时使用，跳过己方抽取战备并直接结束战斗。', icon: '🛡️' }
+    };
+    const MAGIC_CARD_KEYS = ['eye', 'wine', 'boots', 'shield'];
+
+    function randomElement() { return ELEMENT_KEYS[Math.floor(Math.random() * ELEMENT_KEYS.length)]; }
+
+    const state = {
+      players: [], tiles: [], currentPlayerIdx: 0,
+      phase: 'ROLL', dice: [], selectedOptions: [], movedThisTurn: false,
+      battle: null, logs: []
+    };
+
+    function initGame() {
+      state.tiles = Array.from({ length: 40 }, (_, i) => {
+        let type = 'normal';
+        let elemKey = 'fire';
+        if (i >= 10 && i <= 19) elemKey = 'water';
+        else if (i >= 20 && i <= 29) elemKey = 'thunder';
+        else if (i >= 30 && i <= 39) elemKey = 'wind';
+
+        if ([5, 15, 25, 35].includes(i)) { type = 'magic'; elemKey = 'none'; }
+        if ([3, 8, 13, 18, 23, 28, 33, 38].includes(i)) { type = 'wasteland'; elemKey = 'none'; }
+
+        return { index: i, type: type, element: elemKey, building: null };
+      });
+
+      const playerConfigs = [
+        { id: 0, name: '玩家 1', element: 'fire',    startPos: 0  },
+        { id: 1, name: '玩家 2', element: 'water',   startPos: 10 },
+        { id: 2, name: '玩家 3', element: 'thunder', startPos: 20 },
+        { id: 3, name: '玩家 4', element: 'wind',    startPos: 30 }
+      ];
+
+      state.players = playerConfigs.map(cfg => {
+        const elems = { fire: 0, water: 0, thunder: 0, wind: 0 };
+        elems[cfg.element] += 4; 
+        for(let i = 0; i < 4; i++) elems[randomElement()] += 1;
+        return { 
+            ...cfg, pos: cfg.startPos, hp: 4, maxHp: 4, speed: 2, alive: true, 
+            elements: elems, magicCards: [], buffs: { extraDice: 0 } 
+        };
+      });
+
+      state.currentPlayerIdx = 0; state.phase = 'ROLL'; state.dice = [];
+      state.selectedOptions = []; state.movedThisTurn = false; state.battle = null; state.logs = [];
+      addLog('游戏开始！四位玩家已就位，各自获得 4 个本色元素与 4 个随机元素。');
+      renderAll();
+    }
+
+    function addLog(text) {
+      const p = state.players[state.currentPlayerIdx];
+      const prefix = p ? `[${p.name}] ` : '';
+      state.logs.unshift(`${prefix}${text}`);
+      if (state.logs.length > 50) state.logs.pop();
+    }
+
+    function getGridPosition(index) {
+      if (index >= 0 && index <= 9) return { row: 11, col: 11 - index };
+      if (index >= 10 && index <= 19) return { row: 11 - (index - 10), col: 1 };
+      if (index >= 20 && index <= 29) return { row: 1, col: 1 + (index - 20) };
+      return { row: 1 + (index - 30), col: 11 };
+    }
+
+    function rollDice() {
+      if (state.phase !== 'ROLL') return;
+      const player = state.players[state.currentPlayerIdx];
+      const numDice = 3 + (player.buffs.extraDice || 0);
+      state.dice = Array.from({length: numDice}, () => Math.floor(Math.random() * 6) + 1);
+      state.selectedOptions = []; state.phase = 'SELECT';
+      addLog(`掷出了 [${state.dice.join(', ')}]，请选择 ${player.speed} 项（骰子、行动或道具）。`);
+      renderAll();
+    }
+
+    function toggleOption(opt) {
+      if (state.phase !== 'SELECT') return;
+      const player = state.players[state.currentPlayerIdx];
+      const idx = state.selectedOptions.indexOf(opt);
+      if (idx !== -1) { state.selectedOptions.splice(idx, 1); } 
+      else { if (state.selectedOptions.length >= player.speed) return; state.selectedOptions.push(opt); }
+      renderCenterConsole();
+    }
+
+    function getSelectedSteps() {
+      return state.selectedOptions.reduce((sum, opt) => {
+        if (typeof opt === 'number') return sum + state.dice[opt];
+        return sum;
+      }, 0);
+    }
+
+    // 处理【背包卡牌使用】
+    function useCard(idx) {
+        const player = state.players[state.currentPlayerIdx];
+        const cardId = player.magicCards[idx];
+        player.magicCards.splice(idx, 1);
+        
+        const card = MAGIC_CARDS[cardId];
+        
+        if (cardId === 'eye') {
+            player.buffs.extraDice = (player.buffs.extraDice || 0) + 1;
+            addLog(`使用了【${card.name}】，永久增加 1 个投掷骰子！`);
+        } else if (cardId === 'wine') {
+            player.hp = Math.min(player.maxHp + 9, player.hp + 1); // Allow exceeding max a bit, basically +1
+            addLog(`使用了【${card.name}】，恢复了 1 点生命值！(当前 ❤️${player.hp})`);
+        }
+        renderAll();
+    }
+
+    async function confirmMove() {
+      const player = state.players[state.currentPlayerIdx];
+      if (state.phase !== 'SELECT' || state.selectedOptions.length !== player.speed) return;
+      
+      const hasBoots = state.selectedOptions.includes('boots');
+      const hasAction = state.selectedOptions.includes('action');
+
+      if (hasBoots) {
+          const idx = player.magicCards.indexOf('boots');
+          player.magicCards.splice(idx, 1); // 消耗靴子
+          state.phase = 'TARGETING';
+          addLog(`使用了【风行之靴】！请点击棋盘上的任意格子进行传送。`);
+          renderAll();
+          return;
+      }
+
+      const steps = getSelectedSteps();
+      state.phase = 'MOVING'; state.movedThisTurn = steps > 0;
+      addLog(`选择前进 ${steps} 步${hasAction ? '（附带⚡行动）' : ''}。`);
+      renderCenterConsole();
+
+      for (let s = 0; s < steps; s++) {
+        await new Promise(r => setTimeout(r, 170));
+        player.pos = (player.pos + 1) % 40;
+        renderBoard(); renderPlayerHUDs();
+      }
+
+      handlePostMoveCheck(player, hasAction);
+    }
+
+    function tileClick(index) {
+        if (state.phase !== 'TARGETING') return;
+        const player = state.players[state.currentPlayerIdx];
+        player.pos = index;
+        
+        addLog(`传送到了 #${index}！`);
+        const hasAction = state.selectedOptions.includes('action');
+        handlePostMoveCheck(player, hasAction);
+    }
+
+    function handlePostMoveCheck(player, hasAction) {
+      const tile = state.tiles[player.pos];
+      
+      // 过路费判定
+      if (tile.type === 'normal' && tile.building && tile.building.owner !== player.id) {
+        payToll(player, tile);
+      }
+
+      if (!player.alive) {
+        state.phase = 'TURN_END'; 
+      } else if (hasAction) { 
+        state.phase = 'ACTION'; 
+      } else { 
+        proceedToBattleCheck(); 
+      }
+      renderAll();
+    }
+
+    // 破产掉血过路费机制
+    function payToll(payer, tile) {
+      const owner = state.players[tile.building.owner];
+      if (!owner.alive) return;
+      
+      let tollRemaining = tile.building.level;
+      let paidCount = 0;
+      const paidElems = [];
+
+      while (tollRemaining > 0) {
+        const availableElems = ELEMENT_KEYS.filter(k => payer.elements[k] > 0);
+        if (availableElems.length === 0) break;
+        
+        const picked = availableElems[Math.floor(Math.random() * availableElems.length)];
+        payer.elements[picked] -= 1;
+        owner.elements[picked] += 1;
+        paidElems.push(ELEMENTS[picked].name);
+        
+        paidCount++;
+        tollRemaining--;
+      }
+
+      if (paidCount > 0) {
+        addLog(`进入 ${owner.name} 的建筑，缴纳了 ${paidCount} 个元素（${paidElems.join('、')}）作为过路费！`);
+      }
+      
+      // 破产掉血
+      if (tollRemaining > 0) {
+        payer.hp -= tollRemaining;
+        addLog(`<span style="color:#ef4444; font-weight:bold;">🚨 元素不足！缺少 ${tollRemaining} 个元素，受到 ${tollRemaining} 点破产伤害！</span>`);
+        
+        if (payer.hp <= 0) {
+          payer.hp = 0;
+          killPlayerAndInherit(owner, payer);
+          addLog(`💀 ${payer.name} 破产致死，已出局！${owner.name} 继承了其所有建筑和财产！`);
+        }
+      }
+    }
+
+    function killPlayerAndInherit(killer, victim) {
+      victim.alive = false;
+      state.tiles.forEach(t => { if (t.building && t.building.owner === victim.id) t.building.owner = killer.id; });
+      ELEMENT_KEYS.forEach(k => { killer.elements[k] += victim.elements[k]; victim.elements[k] = 0; });
+      // 魔法卡继承
+      victim.magicCards.forEach(c => killer.magicCards.push(c));
+      victim.magicCards = [];
+    }
+
+    function doBuild() {
+      if (state.phase !== 'ACTION') return;
+      const player = state.players[state.currentPlayerIdx];
+      const tile = state.tiles[player.pos];
+      if (tile.type !== 'normal') return;
+
+      const reqElem = tile.element;
+      if (tile.building && tile.building.owner !== player.id) return;
+      
+      const currentLevel = tile.building ? tile.building.level : 0;
+      const cost = currentLevel + 1;
+
+      if (player.elements[reqElem] < cost) return;
+
+      player.elements[reqElem] -= cost;
+      if (!tile.building) {
+        tile.building = { owner: player.id, level: 1 };
+        addLog(`消耗 1 个[${ELEMENTS[reqElem].name}]，在 #${tile.index} 建造了 Lv.1 建筑！`);
+      } else {
+        tile.building.level += 1;
+        addLog(`消耗 ${cost} 个[${ELEMENTS[reqElem].name}]，将 #${tile.index} 建筑升级至 Lv.${tile.building.level}！`);
+      }
+      proceedToBattleCheck();
+    }
+
+    function doPray() {
+      if (state.phase !== 'ACTION') return;
+      const player = state.players[state.currentPlayerIdx];
+      const tile = state.tiles[player.pos];
+      const bonus = (tile.type === 'normal' && tile.building && tile.building.owner === player.id) ? tile.building.level : 0;
+      const totalGain = 1 + bonus;
+
+      const gainedNames = [];
+      for (let i = 0; i < totalGain; i++) {
+        const e = randomElement();
+        player.elements[e] += 1; gainedNames.push(ELEMENTS[e].name);
+      }
+      addLog(`执行「祈祷」获得了 ${totalGain} 个随机元素（${gainedNames.join('、')}）${bonus > 0 ? `（含建筑 Lv.${bonus} 额外加成）` : ''}。`);
+      proceedToBattleCheck();
+    }
+
+    function doExtract() {
+      if (state.phase !== 'ACTION') return;
+      const player = state.players[state.currentPlayerIdx];
+      const tile = state.tiles[player.pos];
+      if (tile.type !== 'normal') return;
+
+      player.elements[tile.element] += 2;
+      const bonus = (tile.building && tile.building.owner === player.id) ? tile.building.level : 0;
+      const bonusNames = [];
+      for (let i = 0; i < bonus; i++) {
+        const e = randomElement();
+        player.elements[e] += 1; bonusNames.push(ELEMENTS[e].name);
+      }
+      addLog(`执行「提取」获得了 2 个[${ELEMENTS[tile.element].name}]${bonus > 0 ? `，并因建筑加成额外获得随机元素（${bonusNames.join('、')}）` : ''}。`);
+      proceedToBattleCheck();
+    }
+
+    function doAlchemy() {
+        if (state.phase !== 'ACTION') return;
+        const player = state.players[state.currentPlayerIdx];
+        const tile = state.tiles[player.pos];
+        if (tile.type !== 'magic') return;
+
+        const hasAll = ELEMENT_KEYS.every(k => player.elements[k] >= 1);
+        if (!hasAll) return;
+
+        ELEMENT_KEYS.forEach(k => player.elements[k] -= 1);
+
+        const cardKey = MAGIC_CARD_KEYS[Math.floor(Math.random() * MAGIC_CARD_KEYS.length)];
+        player.magicCards.push(cardKey);
+
+        const card = MAGIC_CARDS[cardKey];
+        addLog(`执行「炼成」！消耗所有元素各 1 个，获得了魔法卡【${card.name}】！`);
+        proceedToBattleCheck();
+    }
+
+    function skipAction() {
+      if (state.phase !== 'ACTION') return;
+      addLog('跳过了行动阶段。'); proceedToBattleCheck();
+    }
+
+    function getEnemiesOnTile(player) {
+      return state.players.filter(p => p.alive && p.id !== player.id && p.pos === player.pos);
+    }
+
+    function proceedToBattleCheck() {
+      const player = state.players[state.currentPlayerIdx];
+      // Note: moving normally or by boots will check enemies
+      const enemies = getEnemiesOnTile(player);
+      if (enemies.length > 0) { state.phase = 'BATTLE_PROMPT'; renderAll(); } 
+      else { state.phase = 'TURN_END'; renderAll(); }
+    }
+
+    function drawReservePool(player) {
+      const pool = [];
+      ELEMENT_KEYS.forEach(k => { for (let i = 0; i < player.elements[k]; i++) pool.push(k); });
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      const drawn = pool.slice(0, Math.min(4, pool.length));
+      drawn.forEach(k => { player.elements[k] -= 1; });
+      return drawn;
+    }
+
+    function returnRemainingReserves() {
+      if (!state.battle) return;
+      const { attackerId, defenderId, reserveA, reserveB } = state.battle;
+      reserveA.forEach(k => { state.players[attackerId].elements[k] += 1; });
+      reserveB.forEach(k => { state.players[defenderId].elements[k] += 1; });
+      state.battle.reserveA = []; state.battle.reserveB = [];
+    }
+
+    function startBattle(defenderId) {
+      if (state.phase !== 'BATTLE_PROMPT') return;
+      const attacker = state.players[state.currentPlayerIdx];
+      const defender = state.players[defenderId];
+      
+      const defTotalElems = defender.elements.fire + defender.elements.water + defender.elements.thunder + defender.elements.wind;
+      if (defTotalElems === 0) {
+        defender.hp = Math.max(0, defender.hp - 1);
+        let msg = `${defender.name} 持有元素为 0，跳过判定直接失去 1 点生命值！`;
+        if (defender.hp === 0) {
+          killPlayerAndInherit(attacker, defender);
+          msg += ` 💀 ${defender.name} 生命值归零！${attacker.name} 继承其领地！`;
+        }
+        addLog(msg);
+        state.battle = { attackerId: attacker.id, defenderId: defender.id, reserveA: [], reserveB: [], selectedA: [], selectedB: [], playedA: [], playedB: [], lastOutcome: { ended: true, message: msg } };
+        state.phase = 'BATTLE_RESULT';
+        renderAll();
+        return;
+      }
+
+      state.battle = { attackerId: attacker.id, defenderId: defender.id, reserveA: [], reserveB: [], selectedA: [], selectedB: [], playedA: [], playedB: [], lastOutcome: null };
+      
+      if (defender.magicCards.includes('shield')) {
+          state.phase = 'BATTLE_SHIELD_PROMPT';
+      } else {
+          initBattleDraws();
+      }
+      renderAll();
+    }
+
+    function initBattleDraws() {
+        const a = state.players[state.battle.attackerId];
+        const d = state.players[state.battle.defenderId];
+        state.battle.reserveA = drawReservePool(a);
+        state.battle.reserveB = drawReservePool(d);
+        state.phase = 'BATTLE_A_PICK';
+        addLog(`向 ${d.name} 发起了战斗！各自抽取最多 4 张战备。`);
+    }
+
+    function useShieldInBattle() {
+        if (state.phase !== 'BATTLE_SHIELD_PROMPT') return;
+        const d = state.players[state.battle.defenderId];
+        const idx = d.magicCards.indexOf('shield');
+        if (idx !== -1) d.magicCards.splice(idx, 1);
+        addLog(`🛡️ ${d.name} 使用了【战神之盾】！战斗直接结束，免受任何伤害！`);
+        state.battle.lastOutcome = { ended: true, message: `${d.name} 使用了战神之盾，防御了所有攻击！` };
+        state.phase = 'BATTLE_RESULT';
+        renderAll();
+    }
+
+    function declineShield() {
+        if (state.phase !== 'BATTLE_SHIELD_PROMPT') return;
+        initBattleDraws();
+        renderAll();
+    }
+
+    function skipBattle() {
+      if (state.phase !== 'BATTLE_PROMPT') return;
+      addLog('选择不发起战斗。'); state.phase = 'TURN_END'; renderAll();
+    }
+
+    function toggleBattleSelectA(idx) {
+        if (state.phase !== 'BATTLE_A_PICK') return;
+        const pos = state.battle.selectedA.indexOf(idx);
+        if (pos === -1) state.battle.selectedA.push(idx);
+        else state.battle.selectedA.splice(pos, 1);
+        renderAll();
+    }
+
+    function confirmAttackA() {
+        if (state.phase !== 'BATTLE_A_PICK') return;
+        const b = state.battle;
+        if (b.selectedA.length === 0) {
+            returnRemainingReserves();
+            b.lastOutcome = { ended: true, message: '进攻方放弃出牌，战斗和平结束。' };
+            addLog('进攻方放弃出牌，战斗结束。');
+            state.phase = 'BATTLE_RESULT';
+        } else {
+            b.selectedA.sort((x,y) => y-x).forEach(idx => {
+                b.playedA.push(b.reserveA.splice(idx, 1)[0]);
+            });
+            b.selectedA = [];
+            state.phase = 'BATTLE_B_PICK';
+        }
+        renderAll();
+    }
+
+    function toggleBattleSelectB(idx) {
+        if (state.phase !== 'BATTLE_B_PICK') return;
+        const pos = state.battle.selectedB.indexOf(idx);
+        if (pos === -1) state.battle.selectedB.push(idx);
+        else state.battle.selectedB.splice(pos, 1);
+        renderAll();
+    }
+
+    function canDefend() {
+        const b = state.battle;
+        if (b.selectedB.length !== b.playedA.length) return false;
+        const aCounts = {};
+        const bCounts = {};
+        b.playedA.forEach(e => aCounts[e] = (aCounts[e]||0)+1);
+        b.selectedB.forEach(idx => {
+            const e = b.reserveB[idx];
+            bCounts[e] = (bCounts[e]||0)+1;
+        });
+        return ELEMENT_KEYS.every(k => (aCounts[k]||0) === (bCounts[k]||0));
+    }
+
+    function confirmDefenseB() {
+        if (state.phase !== 'BATTLE_B_PICK' || !canDefend()) return;
+        const b = state.battle;
+        const pA = state.players[b.attackerId];
+        const pB = state.players[b.defenderId];
+        
+        b.selectedB.sort((x,y) => y-x).forEach(idx => {
+            b.playedB.push(b.reserveB.splice(idx, 1)[0]);
+        });
+        returnRemainingReserves();
+        
+        const msg = `${pB.name} 完美防御了 ${pA.name} 的攻击！未受到伤害。`;
+        addLog(msg);
+        b.lastOutcome = { ended: true, message: msg };
+        state.phase = 'BATTLE_RESULT';
+        renderAll();
+    }
+
+    function giveUpDefenseB() {
+        if (state.phase !== 'BATTLE_B_PICK') return;
+        const b = state.battle;
+        const pA = state.players[b.attackerId];
+        const pB = state.players[b.defenderId];
+        
+        pB.hp = Math.max(0, pB.hp - 1);
+        returnRemainingReserves();
+        
+        let msg = `${pB.name} 无法防御 ${pA.name} 的攻击，失去 1 点生命值！`;
+        if (pB.hp === 0) {
+            killPlayerAndInherit(pA, pB);
+            msg += ` 💀 ${pB.name} 生命值归零出局！${pA.name} 继承其领地！`;
+        }
+        addLog(msg);
+        b.lastOutcome = { ended: true, message: msg };
+        state.phase = 'BATTLE_RESULT';
+        renderAll();
+    }
+
+    function finishBattlePhase() {
+      state.battle = null;
+      const alivePlayers = state.players.filter(p => p.alive);
+      if (alivePlayers.length <= 1) {
+        state.phase = 'GAME_OVER'; addLog(`🏆 游戏结束！获胜者是 ${alivePlayers[0].name}！`);
+      } else { state.phase = 'TURN_END'; }
+      renderAll();
+    }
+
+    function endTurn() {
+      if (state.phase !== 'TURN_END') return;
+      let nextIdx = (state.currentPlayerIdx + 1) % 4;
+      while (!state.players[nextIdx].alive) { nextIdx = (nextIdx + 1) % 4; }
+      state.currentPlayerIdx = nextIdx;
+      state.phase = 'ROLL'; state.dice = []; state.selectedOptions = []; state.movedThisTurn = false; state.battle = null;
+      addLog(`轮到 ${state.players[nextIdx].name} 行动。`); renderAll();
+    }
+
+    function renderAll() { renderPlayerHUDs(); renderBoard(); }
+
+    function renderPlayerHUDs() {
+      state.players.forEach((p, idx) => {
+        const container = document.getElementById(`hud-${idx}`);
+        const elemInfo = ELEMENTS[p.element];
+        const isTurn = idx === state.currentPlayerIdx && state.phase !== 'GAME_OVER';
+        const isHorizontal = idx === 0 || idx === 2;
+        let heartsHtml = '';
+        for (let h = 0; h < p.maxHp; h++) { heartsHtml += h < p.hp ? '❤️' : '🖤'; }
+
+        // 背包卡片展示
+        const cardsHtml = p.magicCards.map(cId => {
+            const c = MAGIC_CARDS[cId];
+            return `<span class="magic-card-chip" title="${c.desc}">${c.icon} ${c.name}</span>`;
+        }).join('');
+
+        container.innerHTML = `
+          <div class="player-card ${isHorizontal ? 'horizontal' : 'vertical'} ${isTurn ? 'active-turn' : ''} ${!p.alive ? 'eliminated' : ''}"
+               style="border-color: ${isTurn ? elemInfo.hex : 'var(--border-subtle)'};">
+            <div style="flex: 1;">
+              <div class="player-header">
+                <span class="player-badge" style="background: ${elemInfo.hex};"></span>
+                <span class="player-name" style="color: ${elemInfo.hex};">${p.name}</span>
+                ${isTurn ? '<span class="turn-tag">当前回合</span>' : ''}
+                ${!p.alive ? '<span class="turn-tag" style="background:#64748b;color:#fff;">已出局</span>' : ''}
+              </div>
+              <div style="display:flex; align-items:center; gap:10px; margin-top:6px;">
+                <div class="hp-bar"><span class="hp-label">生命:</span>${heartsHtml}</div>
+                <div class="player-pos">速度: ${p.speed}</div>
+                <div class="player-pos">位置: #${p.pos}</div>
+              </div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:4px; align-items: ${isHorizontal ? 'flex-end' : 'flex-start'};">
+                <div class="elements-row">
+                <span class="elem-chip elem-fire">🔥×${p.elements.fire}</span>
+                <span class="elem-chip elem-water">💧×${p.elements.water}</span>
+                <span class="elem-chip elem-thunder">⚡×${p.elements.thunder}</span>
+                <span class="elem-chip elem-wind">🌪️×${p.elements.wind}</span>
+                </div>
+                ${cardsHtml ? `<div class="elements-row">${cardsHtml}</div>` : ''}
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    function renderBoard() {
+      const boardEl = document.getElementById('board');
+      const activePlayer = state.players[state.currentPlayerIdx];
+      let tilesHtml = '';
+      state.tiles.forEach(tile => {
+        const pos = getGridPosition(tile.index);
+        const elemInfo = ELEMENTS[tile.element];
+        const isCorner = tile.index % 10 === 0;
+        const isCurrentHighlight = activePlayer && activePlayer.pos === tile.index;
+        const pawnsHere = state.players.filter(p => p.alive && p.pos === tile.index);
+        const pawnsHtml = pawnsHere.map(p => `<span class="pawn ${p.id === state.currentPlayerIdx ? 'active-pawn' : ''}" style="background:${ELEMENTS[p.element].hex};"></span>`).join('');
+        
+        let buildingHtml = '';
+        if (tile.type === 'normal' && tile.building) {
+          const bColor = ELEMENTS[state.players[tile.building.owner].element].hex;
+          buildingHtml = `<div class="tile-building" style="background:${bColor};">🏰Lv.${tile.building.level}</div>`;
+        }
+
+        const isTargeting = state.phase === 'TARGETING';
+        const clickEvent = isTargeting ? `onclick="tileClick(${tile.index})"` : '';
+
+        tilesHtml += `
+          <div class="tile ${tile.type} ${tile.element} ${isCorner ? 'corner' : ''} ${isCurrentHighlight ? 'current-highlight' : ''} ${isTargeting ? 'targeting-cursor' : ''}"
+               style="grid-row: ${pos.row}; grid-column: ${pos.col};" ${clickEvent}>
+            <div class="tile-top"><span class="tile-idx">#${tile.index}</span><span>${elemInfo.icon}</span></div>
+            ${buildingHtml}
+            <div class="pawns-grid">${pawnsHtml}</div>
+          </div>
+        `;
+      });
+      boardEl.innerHTML = tilesHtml + `<div class="center-console" id="center-console"></div>`;
+      renderCenterConsole();
+    }
+
+    function renderCenterConsole() {
+      const consoleEl = document.getElementById('center-console');
+      if (!consoleEl) return;
+      const player = state.players[state.currentPlayerIdx];
+      const tile = state.tiles[player.pos];
+      const pElem = ELEMENTS[player.element], tElem = ELEMENTS[tile.element];
+      const phaseLabels = { ROLL: '掷骰阶段', SELECT: '选择组合', TARGETING: '风行传送', MOVING: '移动中...', ACTION: '行动时间', BATTLE_PROMPT: '遭遇玩家', BATTLE_SHIELD_PROMPT: '战神之盾响应', BATTLE_A_PICK: '战斗 · 进攻方出牌', BATTLE_B_PICK: '战斗 · 防守方出牌', BATTLE_RESULT: '战斗结算', TURN_END: '回合结束阶段', GAME_OVER: '游戏结束' };
+      
+      const renderDiceDots = (val) => {
+        const dots = {
+          1: [4], 2: [0, 8], 3: [0, 4, 8],
+          4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8]
+        };
+        let html = '<div class="dice-face">';
+        for(let i = 0; i < 9; i++) {
+          html += `<div class="dice-dot" style="opacity: ${dots[val].includes(i) ? 1 : 0}"></div>`;
+        }
+        html += '</div>';
+        return html;
+      };
+
+      // 玩家背包系统 UI
+      const backpackBtnsHtml = player.magicCards.map((cId, idx) => {
+        const c = MAGIC_CARDS[cId];
+        let canUse = false;
+        if (cId === 'eye' || cId === 'wine') canUse = true;
+
+        if (cId === 'boots') {
+             return `<button class="btn btn-ghost" disabled title="在投骰子后，可在主界面选择作为行动项使用">${c.icon} ${c.name}</button>`;
+        }
+        if (cId === 'shield') {
+             return `<button class="btn btn-ghost" disabled title="被发起战斗时自动提示使用">${c.icon} ${c.name}</button>`;
+        }
+        return `<button class="btn btn-ghost" style="padding:4px 8px; font-size:11px; border: 1px solid #a855f7;" ${!canUse?'disabled':''} onclick="useCard(${idx})">${c.icon} ${c.name}</button>`;
+      }).join('');
+      const backpackRow = player.magicCards.length > 0 ? `<div style="display:flex; gap:6px; padding: 6px; border-bottom: 1px solid #334155; flex-wrap:wrap; justify-content:center;">${backpackBtnsHtml}</div>` : '';
+
+      let bodyHtml = '';
+      if (state.phase === 'ROLL') {
+        const typeStr = tile.type === 'magic' ? '魔法阵' : (tile.type === 'wasteland' ? '荒地' : tElem.name);
+        bodyHtml = `<div style="text-align:center; color:var(--text-muted); font-size:13px;">当前位于 <strong style="color:${tile.type==='normal'?tElem.hex:'#a855f7'};">#${tile.index}（${typeStr}）</strong></div><button class="btn btn-primary" style="padding:12px 26px; font-size:15px;" onclick="rollDice()">🎲 掷骰子</button>`;
+      } else if (state.phase === 'SELECT') {
+        const diceCards = state.dice.map((val, idx) => `<div class="pick-card ${state.selectedOptions.includes(idx) ? 'selected' : ''}" onclick="toggleOption(${idx})">${renderDiceDots(val)}<div class="pick-label">骰子 ${idx + 1}</div></div>`).join('');
+        const isActionSel = state.selectedOptions.includes('action');
+        
+        let bootsPickCard = '';
+        if (player.magicCards.includes('boots')) {
+            const isBootsSel = state.selectedOptions.includes('boots');
+            bootsPickCard = `<div class="pick-card boots-option-card ${isBootsSel ? 'selected' : ''}" onclick="toggleOption('boots')"><div class="dice-num" style="font-size:22px;">👢</div><div class="pick-label" style="color:#6ee7b7;">风行之靴</div></div>`;
+        }
+
+        const hasBootsSel = state.selectedOptions.includes('boots');
+        const steps = hasBootsSel ? 0 : getSelectedSteps();
+        const stepText = hasBootsSel ? "⚡ 传送至地图任意一格" : `总步数：${steps} 步`;
+
+        bodyHtml = `<div class="dice-action-row">${diceCards}<div class="pick-card action-option-card ${isActionSel ? 'selected' : ''}" onclick="toggleOption('action')"><div class="dice-num" style="font-size:22px;">⚡</div><div class="pick-label" style="color:#e9d5ff;">行动</div></div>${bootsPickCard}</div><div class="steps-display" style="${hasBootsSel?'color:#34d399':''}">${stepText}</div><button class="btn btn-success" ${state.selectedOptions.length !== player.speed ? 'disabled' : ''} onclick="confirmMove()">确认</button>`;
+      } else if (state.phase === 'TARGETING') {
+        bodyHtml = `<div style="text-align:center;"><div style="font-size:16px; font-weight:700; color:#34d399; margin-bottom:8px;">💫 传送准备就绪</div><div style="font-size:13px; color:var(--text-muted);">请直接点击棋盘上任意一个格子进行传送。</div></div>`;
+      } else if (state.phase === 'MOVING') {
+        bodyHtml = `<div style="font-size:15px; font-weight:700; color:#38bdf8;">棋子移动中...</div>`;
+      } else if (state.phase === 'ACTION') {
+        let actionBtnsHtml = '';
+        if (tile.type === 'normal') {
+            const isEmpty = !tile.building;
+            const isOwn = tile.building && tile.building.owner === player.id;
+            const ownLvl = isOwn ? tile.building.level : 0;
+            const buildCost = ownLvl + 1;
+            if (isEmpty || isOwn) {
+              actionBtnsHtml += `<button class="action-choice-btn" ${player.elements[tile.element] < buildCost ? 'disabled' : ''} onclick="doBuild()"><div class="action-choice-title">🏗️ ${isEmpty ? '建造 Lv.1' : '升级建筑'}</div><div class="action-choice-desc">消耗 <strong style="color:#f8fafc;">${buildCost}</strong> 个[${tElem.name}]<br/>${isEmpty ? '占领空地' : `升至 Lv.${ownLvl + 1}`}</div></button>`;
+            }
+            actionBtnsHtml += `<button class="action-choice-btn" onclick="doPray()"><div class="action-choice-title">🙏 祈祷</div><div class="action-choice-desc">获得 1 张随机元素</div></button><button class="action-choice-btn" onclick="doExtract()"><div class="action-choice-title">⛏️ 提取</div><div class="action-choice-desc">获得 2 个[${tElem.name}]</div></button>`;
+        } else if (tile.type === 'wasteland') {
+            actionBtnsHtml += `<button class="action-choice-btn" onclick="doPray()"><div class="action-choice-title">🙏 祈祷</div><div class="action-choice-desc">获得 1 张随机元素</div></button>`;
+        } else if (tile.type === 'magic') {
+            actionBtnsHtml += `<button class="action-choice-btn" onclick="doPray()"><div class="action-choice-title">🙏 祈祷</div><div class="action-choice-desc">获得 1 张随机元素</div></button>`;
+            const hasAll = ELEMENT_KEYS.every(k => player.elements[k] >= 1);
+            actionBtnsHtml += `<button class="action-choice-btn" style="border-color:#a855f7;" ${!hasAll ? 'disabled' : ''} onclick="doAlchemy()"><div class="action-choice-title">🔮 炼成</div><div class="action-choice-desc">消耗四元素各1个<br/>随机获取1张魔法卡</div></button>`;
+        }
+        
+        const typeStr = tile.type === 'magic' ? '[魔法阵]' : (tile.type === 'wasteland' ? '[荒地]' : `[${tElem.name}]`);
+        bodyHtml = `<div style="font-size:12px; color:#cbd5e1; text-align:center;">行动时间：当前位于 <strong style="color:${tile.type==='normal'?tElem.hex:'#a855f7'};">#${tile.index} ${typeStr}</strong></div><div class="action-choices">${actionBtnsHtml}</div><button class="btn btn-ghost" style="padding:5px 12px; font-size:12px;" onclick="skipAction()">跳过行动</button>`;
+      } else if (state.phase === 'BATTLE_PROMPT') {
+        const enemies = getEnemiesOnTile(player);
+        const enemyBtns = enemies.map(e => `<button class="btn btn-danger" onclick="startBattle(${e.id})">⚔️ 对 ${e.name}（❤️${e.hp}）发起战斗</button>`).join('');
+        bodyHtml = `<div class="battle-box"><div style="font-size:13px; font-weight:700; color:#fca5a5;">遭遇其他玩家！可发起战斗：</div><div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">${enemyBtns}</div><button class="btn btn-ghost" style="font-size:12px;" onclick="skipBattle()">不发起战斗</button></div>`;
+      } else if (state.phase === 'BATTLE_SHIELD_PROMPT') {
+        const b = state.battle, pB = state.players[b.defenderId];
+        bodyHtml = `<div class="battle-box"><div style="font-size:14px; font-weight:700; color:#6ee7b7;">🛡️ 防守方 ${pB.name} 持有【战神之盾】！</div><div style="font-size:12px; margin-bottom:8px;">是否使用战神之盾直接结束战斗并免受伤害？</div><div style="display:flex; gap:10px;"><button class="btn btn-success" onclick="useShieldInBattle()">使用战神之盾</button><button class="btn btn-ghost" onclick="declineShield()">保留不用</button></div></div>`;
+      } else if (state.phase === 'BATTLE_A_PICK' || state.phase === 'BATTLE_B_PICK' || state.phase === 'BATTLE_RESULT') {
+        const b = state.battle, pA = state.players[b.attackerId], pB = state.players[b.defenderId];
+        let stageContent = '';
+        if (state.phase === 'BATTLE_A_PICK') {
+          const cardsA = b.reserveA.map((k, i) => `<button class="reserve-card elem-${k}" style="${b.selectedA.includes(i) ? 'box-shadow: 0 0 14px #fff; transform: translateY(-4px) scale(1.05); border-color:#fff;' : ''}" onclick="toggleBattleSelectA(${i})">${ELEMENTS[k].icon} ${ELEMENTS[k].name}</button>`).join('');
+          const cardsBHidden = b.reserveB.map(() => `<div class="reserve-card facedown">🂠 战备</div>`).join('');
+          stageContent = `<div style="font-size:12px; color:#93c5fd;">请 <strong>${pA.name}</strong> 选择任意张元素出牌（点击选中/取消）：</div><div class="reserve-cards">${cardsA}</div><div style="margin-top:8px;"><button class="btn btn-danger" onclick="confirmAttackA()">⚔️ 确认攻击 / 放弃攻击</button></div><div style="font-size:11px; color:var(--text-muted); margin-top:8px;">防守方 ${pB.name} 剩余战备：</div><div class="reserve-cards">${cardsBHidden}</div>`;
+        } else if (state.phase === 'BATTLE_B_PICK') {
+          const playedAHtml = b.playedA.map(k => `<span class="elem-chip elem-${k}">${ELEMENTS[k].icon} ${ELEMENTS[k].name}</span>`).join('');
+          const cardsB = b.reserveB.map((k, i) => `<button class="reserve-card elem-${k}" style="${b.selectedB.includes(i) ? 'box-shadow: 0 0 14px #fff; transform: translateY(-4px) scale(1.05); border-color:#fff;' : ''}" onclick="toggleBattleSelectB(${i})">${ELEMENTS[k].icon} ${ELEMENTS[k].name}</button>`).join('');
+          stageContent = `<div class="clash-stage"><span>${pA.name} 打出了：</span><div style="display:flex; gap:4px;">${playedAHtml}</div></div><div style="font-size:12px; color:#fde047; margin-top:8px;">请 <strong>${pB.name}</strong> 选择完全相同的元素进行防御：</div><div class="reserve-cards">${cardsB}</div><div style="display:flex; gap:10px; margin-top:8px;"><button class="btn btn-success" ${canDefend() ? '' : 'disabled'} onclick="confirmDefenseB()">🛡️ 确认防御</button><button class="btn btn-ghost" onclick="giveUpDefenseB()">放弃防御 (-1 HP)</button></div>`;
+        } else if (state.phase === 'BATTLE_RESULT') {
+          const playedAHtml = b.playedA.map(k => `<span class="elem-chip elem-${k}">${ELEMENTS[k].icon} ${ELEMENTS[k].name}</span>`).join('');
+          const playedBHtml = b.playedB.map(k => `<span class="elem-chip elem-${k}">${ELEMENTS[k].icon} ${ELEMENTS[k].name}</span>`).join('');
+          const clashHtml = (b.playedA.length > 0 || b.playedB.length > 0) ? `<div class="clash-stage"><div style="display:flex;gap:4px;">${playedAHtml || '放弃出牌'}</div> <span style="font-weight:900; color:#f87171;">VS</span> <div style="display:flex;gap:4px;">${playedBHtml || '防守失败/未出牌'}</div></div>` : '';
+          const actionBtns = `<button class="btn btn-primary" onclick="finishBattlePhase()">结束战斗</button>`;
+          stageContent = `${clashHtml}<div style="font-size:12px; text-align:center; color:#f8fafc; line-height:1.4; margin: 8px 0;">${b.lastOutcome.message}</div>${actionBtns}`;
+        }
+        bodyHtml = `<div class="battle-box"><div class="battle-versus"><span style="color:${ELEMENTS[pA.element].hex};">⚔️ 进攻: ${pA.name} (❤️${pA.hp})</span><span>VS</span><span style="color:${ELEMENTS[pB.element].hex};">🛡️ 防守: ${pB.name} (❤️${pB.hp})</span></div>${stageContent}</div>`;
+      } else if (state.phase === 'TURN_END') {
+        bodyHtml = `<div style="font-size:13px; color:var(--text-muted);">${player.name} 的本回合操作已完成。</div><button class="btn btn-warning" style="padding:10px 24px;" onclick="endTurn()">结束回合 ➔</button>`;
+      } else if (state.phase === 'GAME_OVER') {
+        const winner = state.players.find(p => p.alive);
+        bodyHtml = `<div style="text-align:center;"><div style="font-size:20px; font-weight:900; color:#fde047; margin-bottom:6px;">🏆 ${winner ? winner.name : ''} 获得最终胜利！</div><button class="btn btn-primary" onclick="initGame()">重新开始游戏</button></div>`;
+      }
+      const logsHtml = state.logs.map(l => `<div class="log-entry">${l}</div>`).join('');
+      consoleEl.innerHTML = `<div class="console-header"><div class="console-title"><span style="color:${pElem.hex};">● ${player.name}</span><span class="phase-pill">${phaseLabels[state.phase]}</span></div><button class="btn btn-ghost" style="padding:4px 9px; font-size:11px;" onclick="initGame()">重置</button></div>${backpackRow}<div class="console-body">${bodyHtml}</div><div class="log-box">${logsHtml}</div>`;
+    }
+    initGame();
+  </script>
+</body>
+</html>

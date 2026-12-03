@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>四元素大富翁 - 魔法阵战略版</title>
+  <link rel="stylesheet" href="assets/style.css" />
+  <link rel="stylesheet" href="assets/overrides.css" />
+</head>
+<body>
+  <div class="arena-wrapper">
+    <div class="hud-top" id="hud-2"></div>
+    <div class="hud-left" id="hud-1"></div>
+    <div class="board-container">
+      <div class="board" id="board"></div>
+    </div>
+    <div class="hud-right" id="hud-3"></div>
+    <div class="hud-bottom" id="hud-0"></div>
+  </div>
+
+  <div id="start-screen" class="start-screen">
+    <div class="start-panel">
+      <div class="start-kicker">ELEMENTAL MONOPOLY</div>
+      <h1 class="start-title">四元素大富翁</h1>
+      <p class="start-subtitle">魔法阵战略版 · 选择玩法</p>
+
+      <button class="mode-card mode-ai" type="button" onclick="MonopolyUI.startGame('ai')">
+        <span class="mode-icon">🤖</span>
+        <span class="mode-copy">
+          <strong>人机对战</strong>
+          <small>你扮演玩家 1，对抗 3 个电脑玩家</small>
+        </span>
+      </button>
+
+      <button class="mode-card mode-human" type="button" onclick="MonopolyUI.startGame('hotseat')">
+        <span class="mode-icon">👥</span>
+        <span class="mode-copy">
+          <strong>4 人同屏</strong>
+          <small>热座轮流，战斗时自动弹出隐私遮罩</small>
+        </span>
+      </button>
+
+      <button id="continue-btn" class="btn btn-ghost start-continue hidden" type="button"
+              onclick="MonopolyUI.continueGame()"></button>
+
+      <p class="start-note">进度会自动保存在本机浏览器；选择新模式会覆盖旧存档。</p>
+    </div>
+  </div>
+
+  <div id="privacy-mask" class="privacy-mask hidden" aria-hidden="true">
+    <div class="privacy-panel" role="dialog" aria-modal="true" aria-labelledby="privacy-title">
+      <div class="privacy-icon">🛡️</div>
+      <div class="privacy-kicker">战斗隐私遮罩</div>
+      <h2 id="privacy-title">请将设备交给玩家</h2>
+      <p id="privacy-text">确认其他玩家看不到屏幕后再继续。</p>
+      <button id="privacy-confirm" class="btn btn-primary btn-big" type="button"
+              onclick="MonopolyUI.closePrivacy()">继续</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <div id="rules-modal" class="rules-modal hidden" aria-hidden="true">
+    <div class="rules-panel" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+      <div class="rules-head">
+        <h2 id="rules-title">四元素大富翁 · 玩法规则</h2>
+        <button class="rules-close" type="button" title="关闭" onclick="MonopolyUI.hideRules()">✕</button>
+      </div>
+
+      <div class="rules-body">
+        <h3>目标</h3>
+        <p>四位元素师各守一方。把其他玩家的生命值打到 0，<strong>最后存活者获胜</strong>。每人初始 <strong>4 点生命</strong>。出局时，击杀者只继承其<strong>元素与魔法卡</strong>，出局者的<strong>领地全部拆除</strong>——避免击杀一次就滚雪球。</p>
+
+        <h3>一个回合怎么走</h3>
+        <ul>
+          <li><strong>掷骰</strong>：默认 3 颗骰子（命运之眼可永久增加骰子数量）。</li>
+          <li><strong>选 2 项</strong>：每回合速度 = 2，从「骰子点数 / ⚡行动 / 👢风行之靴」中选满 2 项。</li>
+          <li><strong>移动</strong>：所选骰子的点数之和就是步数，棋子逐格前进（经过起点没有奖励）。</li>
+          <li><strong>落点结算</strong>：踩到别人的建筑要交过路费；之后若选了 ⚡ 行动，就执行一次行动。</li>
+          <li><strong>遭遇战</strong>：落点上有其他玩家时，可以选择发起战斗，也可以跳过。</li>
+        </ul>
+
+        <h3>落点与过路费</h3>
+        <ul>
+          <li>建筑等级 = 过路费数量。每 1 级收 <strong>1 个元素</strong>，从付款方随机扣除并交给房主。</li>
+          <li>元素不够时，<strong>每缺 1 个扣 1 点生命</strong>，可能一次扣掉多点生命，务必留些元素防身。</li>
+          <li>踩到自己的建筑不收费。</li>
+        </ul>
+
+        <h3>特殊格子</h3>
+        <ul>
+          <li><strong>魔法阵 #5 / #15 / #25 / #35</strong>：可祈祷或炼成。</li>
+          <li><strong>荒地 #3 / #13 / #23 / #33</strong>：不能建造、不能提取，可以祈祷。</li>
+          <li><strong>混沌格 #8 / #18 / #28 / #38</strong>：保留荒地属性（无色、不能建造/提取），额外可以抽 1 张混沌卡，抽到立即生效。</li>
+        </ul>
+
+        <h3>行动（需要先选 ⚡）</h3>
+        <div class="rules-grid">
+          <div class="rules-card"><strong>🏗️ 建造 / 升级</strong><br/>在元素地上建造；升级费用 = 当前等级 + 1 个本色元素。</div>
+          <div class="rules-card"><strong>🙏 祈祷</strong><br/>从四元素中<strong>任选 1 个</strong>获得 1 张（4 选 1），不再随机，也没有建筑加成。</div>
+          <div class="rules-card"><strong>⛏️ 提取</strong><br/>获得 2 个本地元素；自己建筑额外提供等级数量的随机元素。</div>
+          <div class="rules-card"><strong>🔮 炼成</strong><br/>仅在魔法阵可用：消耗四元素各 1 个，随机获得 1 张魔法卡。</div>
+          <div class="rules-card"><strong>🎴 混沌卡</strong><br/>仅在混沌格可用：随机抽 1 张，立即结算；抽完本次行动结束。</div>
+        </div>
+
+        <h3>混沌卡（6 张）</h3>
+        <div class="rules-grid">
+          <div class="rules-card"><strong>📉 元素衰弱</strong><br/>数量最多的元素 -2（并列时随机一种）。</div>
+          <div class="rules-card"><strong>📈 元素爆发</strong><br/>所有元素 +1。</div>
+          <div class="rules-card"><strong>⚔️ 激愤进军</strong><br/>立刻前进至最近的敌方建筑，并结算过路费。</div>
+          <div class="rules-card"><strong>🏠 思乡之情</strong><br/>立刻前进至最近的友方建筑，并进行一次提取。</div>
+          <div class="rules-card"><strong>🍷 无上佳肴</strong><br/>获得一张生命之酒。</div>
+          <div class="rules-card"><strong>♨️ 温泉小憩</strong><br/>若生命值未满，恢复 1 点生命。</div>
+        </div>
+
+        <h3>战斗</h3>
+        <ul>
+          <li>进攻方与防守方各自从元素池抽最多 <strong>4 张战备</strong>（抽到的元素暂时离开池子，战斗结束未使用的会归还）。</li>
+          <li>进攻方先选任意张元素打出；防守方必须选出<strong>完全相同</strong>的元素组合才能防住。</li>
+          <li>防不住则失去 <strong>1 点生命</strong>；防守方没有任何元素时直接失去 1 点生命。</li>
+          <li>打出的元素会被消耗，未打出的战备会归还。进攻方不会因战斗损失生命。</li>
+        </ul>
+
+        <h3>魔法卡</h3>
+        <div class="rules-grid">
+          <div class="rules-card"><strong>👁️ 命运之眼</strong><br/>永久 +1 投掷骰子数量，可叠加。</div>
+          <div class="rules-card"><strong>🍷 生命之酒</strong><br/>恢复 1 点生命，不超过上限；满血时不能使用。</div>
+          <div class="rules-card"><strong>👢 风行之靴</strong><br/>掷骰后作为组合中的 1 项使用，传送到任意格并结算落点。</div>
+          <div class="rules-card"><strong>🛡️ 战神之盾</strong><br/>被发起战斗时提示使用，直接结束战斗且不受伤害。</div>
+        </div>
+
+        <h3>当前版本说明</h3>
+        <p>支持 <strong>1 人 + 3 AI</strong> 与 <strong>4 人同屏</strong> 两种模式；进度自动保存在本机浏览器。同屏战斗会弹出隐私遮罩，方便交接设备。</p>
+        <p class="warn">提示：元素既是经济也是防御资源，全部拿去建造会让过路费直接打生命；领地不会随击杀继承，别再指望“杀人滚雪球”。</p>
+      </div>
+
+      <div class="rules-foot">
+        <button class="btn btn-primary" type="button" onclick="MonopolyUI.hideRules()">开始游戏</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="src/rules.js"></script>
+  <script src="src/engine.js"></script>
+  <script src="src/ai.js"></script>
+  <script src="src/ui.js"></script>
+  <script src="src/main.js"></script>
+</body>
+</html>
