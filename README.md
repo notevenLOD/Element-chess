@@ -1,12 +1,12 @@
-# 四元素大富翁 · 魔法阵战略版
+# Element-chess · 四元素大富翁
 
-> 接手自 Gemini 生成的单文件项目。规则与视觉沿用原版，代码重构为 **规则 / 引擎 / AI / 界面** 四层；已修复关键缺陷，并加入人机对战、存档、战斗隐私遮罩。v1.2 调整了击杀与祈祷，并新增混沌格 / 混沌卡。
+> 一个可直接部署到 **GitHub Pages** 的单文件网页游戏。规则与视觉沿用原 Gemini 项目，代码重构为 **规则 / 引擎 / AI / 界面** 四层；含人机对战、自动存档、战斗隐私遮罩、混沌格与混沌卡。
 
 ![开始界面](docs/preview-start.png)
 
 ## 直接开玩
 
-双击 **`dist/Element-chess.html`**。单文件、离线、无需安装，推荐 Edge / Chrome。
+双击根目录的 **`index.html`**。它是已经内联好的单文件成品，离线可玩，推荐 Edge / Chrome。
 
 打开后选择模式：
 
@@ -15,6 +15,20 @@
 - **继续上次进度**：有存档时出现，自动带时间与模式。
 
 进度会自动保存在本机浏览器（`localStorage`），标题栏也有「存档 / 读档」。
+
+## 上传到 GitHub Pages
+
+1. 在 GitHub 新建一个仓库（免费账号请选 **Public**）。
+2. 把本项目**文件夹里的所有内容**上传到仓库根目录，确保 `index.html` 位于第一层。
+3. 打开仓库 **Settings → Pages**：
+   - **Source** 选 `Deploy from a branch`
+   - **Branch** 选 `main`（或你的默认分支），目录选 **`/ (root)`**
+   - 点 **Save**
+4. 等 1-2 分钟，访问 `https://<你的用户名>.github.io/<仓库名>/`。
+
+不需要 GitHub Actions、不需要 `npm build`：根目录的 `index.html` 已经是构建好的单文件。仓库里的 `.nojekyll` 会让 Pages 按纯静态文件发布。
+
+> 存档（`localStorage`）按“域名 + 路径”隔离；部署到 Pages 后和本地双击打开是两份独立进度。
 
 ## 玩法速览
 
@@ -29,33 +43,37 @@
 ## 目录结构
 
 ```
-monopoly/
-├─ dist/Element-chess.html     ← 构建产物，双击即玩（单文件）
-├─ index.html                 ← 开发入口（开始界面 / 隐私遮罩 / 引用 src）
+（仓库根目录）
+├─ index.html                  ← 构建成品 / GitHub Pages 入口（单文件）
+├─ .nojekyll                   ← 让 Pages 跳过 Jekyll
 ├─ src/
-│  ├─ rules.js                规则常量：元素、卡牌、棋盘、数值
-│  ├─ engine.js               纯游戏逻辑 + 存档序列化（不碰 DOM）
-│  ├─ ai.js                   电脑玩家决策
-│  ├─ ui.js                   渲染、AI 回合循环、存档、隐私遮罩
-│  └─ main.js                 启动
+│  ├─ index.html               ← 开发入口（引用 ../assets 与同级 JS）
+│  ├─ rules.js                 规则常量：元素、卡牌、棋盘、数值
+│  ├─ engine.js                纯游戏逻辑 + 存档序列化（不碰 DOM）
+│  ├─ ai.js                    电脑玩家决策
+│  ├─ ui.js                    渲染、AI 回合循环、存档、隐私遮罩
+│  └─ main.js                  启动
 ├─ assets/
-│  ├─ style.css               原版样式
-│  └─ overrides.css           新增样式（开始界面 / AI / 隐私 / 窄屏）
-├─ tools/build.mjs            零依赖构建：把源码内联成单文件
-├─ tests/                     引擎 / 存档 / AI / 随机对局 / UI 冒烟
-├─ legacy/code_artifact.original.html   原版 905 行备份（只读对照）
-└─ docs/接手报告.md           规则规格、缺陷清单、架构、路线图
+│  ├─ style.css                原版样式
+│  └─ overrides.css            新增样式（开始界面 / AI / 隐私 / 混沌 / 窄屏）
+├─ tools/build.mjs             零依赖构建：src/index.html → 根 index.html
+├─ tests/                      引擎 / 存档 / AI / 随机对局 / UI 冒烟
+├─ docs/                       接手报告与截图
+├─ README.md
+└─ package.json
 ```
 
 ## 开发
 
-需要 Node.js 20+。所有浏览器脚本都是经典 `<script>`，**不需要本地服务器**，直接打开 `index.html` 也能玩。
+需要 Node.js 20+。开发时直接打开 **`src/index.html`**（它引用外部 CSS/JS，方便调试）；改完源码后构建根目录成品：
 
 ```bash
 npm test          # 41 项：引擎 + 随机对局 + 存档 + AI
 npm run test:ui   # UI 冒烟测试（最小 DOM 桩，无浏览器）
-npm run build     # 重新生成 dist/Element-chess.html
+npm run build     # src/index.html + CSS/JS → 根目录 index.html
 ```
+
+> 浏览器脚本全部是经典 `<script>`，`src/index.html` 也能在 `file://` 下直接打开，不需要本地服务器。
 
 ### 改哪里
 

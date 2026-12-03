@@ -1,42 +1,54 @@
 /*
- * 零依赖构建脚本：把 index.html + CSS + 四个 JS 内联成一个可直接双击的 HTML。
+ * 零依赖构建脚本：把 src/index.html + CSS + 五个 JS 内联成根目录 index.html。
+ * 根目录 index.html 是 GitHub Pages / 双击运行的成品；src/index.html 是开发入口。
  * 用法：node tools/build.mjs
  */
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const distDir = path.join(root, 'dist');
-const outFile = path.join(distDir, 'Element-chess.html');
+const templateFile = path.join(root, 'src', 'index.html');
+const outFile = path.join(root, 'index.html');
 
-const cssFiles = ['assets/style.css', 'assets/overrides.css'];
-const jsFiles = ['src/rules.js', 'src/engine.js', 'src/ai.js', 'src/ui.js', 'src/main.js'];
+const cssFiles = [
+  { file: 'assets/style.css', tag: '<link rel="stylesheet" href="../assets/style.css" />' },
+  { file: 'assets/overrides.css', tag: '<link rel="stylesheet" href="../assets/overrides.css" />' }
+];
 
-let html = await readFile(path.join(root, 'index.html'), 'utf8');
+const jsFiles = [
+  { file: 'src/rules.js', tag: '<script src="rules.js"></script>' },
+  { file: 'src/engine.js', tag: '<script src="engine.js"></script>' },
+  { file: 'src/ai.js', tag: '<script src="ai.js"></script>' },
+  { file: 'src/ui.js', tag: '<script src="ui.js"></script>' },
+  { file: 'src/main.js', tag: '<script src="main.js"></script>' }
+];
 
-for (const rel of cssFiles) {
-  const css = await readFile(path.join(root, rel), 'utf8');
-  const tag = `<link rel="stylesheet" href="${rel}" />`;
-  if (!html.includes(tag)) throw new Error(`index.html 中找不到样式引用：${tag}`);
-  html = html.replace(tag, `<style>\n/* ${rel} */\n${css.trim()}\n</style>`);
+let html = await readFile(templateFile, 'utf8');
+
+for (const entry of cssFiles) {
+  const css = await readFile(path.join(root, entry.file), 'utf8');
+  if (!html.includes(entry.tag)) {
+    throw new Error(`src/index.html 中找不到样式引用：${entry.tag}`);
+  }
+  html = html.replace(entry.tag, `<style>\n/* ${entry.file} */\n${css.trim()}\n</style>`);
 }
 
-for (const rel of jsFiles) {
-  const js = await readFile(path.join(root, rel), 'utf8');
-  const tag = `<script src="${rel}"></script>`;
-  if (!html.includes(tag)) throw new Error(`index.html 中找不到脚本引用：${tag}`);
-  html = html.replace(tag, `<script>\n/* ${rel} */\n${js.trim()}\n</script>`);
+for (const entry of jsFiles) {
+  const js = await readFile(path.join(root, entry.file), 'utf8');
+  if (!html.includes(entry.tag)) {
+    throw new Error(`src/index.html 中找不到脚本引用：${entry.tag}`);
+  }
+  html = html.replace(entry.tag, `<script>\n/* ${entry.file} */\n${js.trim()}\n</script>`);
 }
 
-const banner = `<!-- 四元素大富翁 · 单文件构建版 | 源码见 index.html + src/ | 构建于 ${new Date().toISOString()} -->\n`;
+const banner = `<!-- Element-chess · 单文件构建版 | 源码见 src/ | 构建于 ${new Date().toISOString()} -->\n`;
 html = html.replace('<!DOCTYPE html>', '<!DOCTYPE html>\n' + banner);
 
 if (/<script src=|<link rel="stylesheet"/.test(html)) {
-  throw new Error('构建后仍存在外部引用，请检查 index.html');
+  throw new Error('构建后仍存在外部引用，请检查 src/index.html');
 }
 
-await mkdir(distDir, { recursive: true });
 await writeFile(outFile, html, 'utf8');
 
 const bytes = Buffer.byteLength(html, 'utf8');
