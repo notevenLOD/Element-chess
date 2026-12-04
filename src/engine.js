@@ -143,7 +143,7 @@
   }
 
   /**
-   * @param {{rng?: () => number, mode?: 'ai'|'online', aiPlayers?: number[], remotePlayers?: number[], localPlayerId?: number}} [options]
+   * @param {{rng?: () => number, mode?: 'ai'|'online', aiPlayers?: number[], remotePlayers?: number[], localPlayerId?: number, playerElement?: string}} [options]
    */
   function createGame(options) {
     const opts = options || {};
@@ -154,10 +154,12 @@
       : (mode === 'ai' ? [1, 2, 3] : []);
     const remotePlayers = Array.isArray(opts.remotePlayers) ? opts.remotePlayers.slice() : [];
     const localPlayerId = Number.isInteger(opts.localPlayerId) ? opts.localPlayerId : 0;
+    const chosenElement = R.ELEMENT_KEYS.indexOf(opts.playerElement) !== -1 ? opts.playerElement : 'fire';
 
     const players = R.PLAYER_CONFIGS.map(function (cfg) {
+      const element = cfg.id === 0 ? chosenElement : cfg.element;
       const elements = emptyElements();
-      elements[cfg.element] += R.RULES.START_ELEMENTS;
+      elements[element] += R.RULES.START_ELEMENTS;
       for (let i = 0; i < R.RULES.START_RANDOM_ELEMENTS; i += 1) {
         elements[pickRandom({ rng: rng }, R.ELEMENT_KEYS)] += 1;
       }
@@ -166,7 +168,7 @@
       return {
         id: cfg.id,
         name: cfg.name,
-        element: cfg.element,
+        element: element,
         startPos: cfg.startPos,
         pos: cfg.startPos,
         hp: R.RULES.START_HP,

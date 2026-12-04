@@ -23,6 +23,10 @@
   let startOpen = true;
   let battleDrag = null;
   let lastBattleKey = null;
+  let overviewMode = false;
+  let selectedFaction = 'fire';
+  let boardRotationZ = -7;
+  let boardScale = 1;
 
   const PHASE_LABELS = {
     ROLL: '掷骰阶段',
@@ -42,6 +46,10 @@
 
   function $(id) { return document.getElementById(id); }
   function sleep(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+  function isCompactLandscape() {
+    return typeof window !== 'undefined' && typeof window.matchMedia === 'function' &&
+      window.matchMedia('(orientation: landscape) and (max-height: 520px)').matches;
+  }
   function clearCardLayer() {
     const layer = $('card-layer');
     if (layer) layer.innerHTML = '';
@@ -53,24 +61,44 @@
     game = E.createGame({ mode: 'ai' });
     renderAll();
     bindGlobalKeys();
+    bindBoardRotation();
     showStartScreen();
     if (typeof window !== 'undefined' && window.addEventListener) {
       window.addEventListener('beforeunload', function () { persist(); });
+      window.addEventListener('resize', function () {
+        if (!game) return;
+        if (isCompactLandscape() && boardScale === 1) boardScale = 1.55;
+        else if (!isCompactLandscape() && boardScale === 1.55) boardScale = 1;
+        if (!overviewMode) renderBoard();
+      });
     }
   }
 
-  function startGame() {
+  function chooseFaction(element) {
+    if (R.ELEMENT_KEYS.indexOf(element) === -1) return;
+    selectedFaction = element;
+    const buttons = document.querySelectorAll('.faction-pick');
+    for (let i = 0; i < buttons.length; i += 1) {
+      buttons[i].classList.toggle('selected', buttons[i].getAttribute('data-element') === element);
+    }
+  }
+
+  function startGame(playerElement) {
+    if (R.ELEMENT_KEYS.indexOf(playerElement) !== -1) selectedFaction = playerElement;
     animationToken += 1;
     clearAITimer();
     clearCardLayer();
     hideRules();
     hideStartScreen();
 
-    game = E.createGame({ mode: 'ai' });
+    game = E.createGame({ mode: 'ai', playerElement: selectedFaction });
+    overviewMode = false;
+    boardRotationZ = -7;
+    boardScale = isCompactLandscape() ? 1.55 : 1;
     startOpen = false;
     renderAll();
     saveGame(false);
-    toast('人机对战开始：你是玩家 1，其余三位由电脑控制');
+    toast('人机对战开始：你使用' + R.ELEMENTS[selectedFaction].name + '元素阵营，对抗三位电脑玩家');
     scheduleAI(900);
   }
 
@@ -90,7 +118,9 @@
     clearAITimer();
     animationToken += 1;
     clearCardLayer();
+    overviewMode = false;
     refreshSaveInfo();
+    chooseFaction(selectedFaction);
     const screen = $('start-screen');
     if (screen) screen.classList.remove('hidden');
   }
@@ -112,6 +142,9 @@
     clearAITimer();
     hideStartScreen();
     game = entry.game;
+    overviewMode = false;
+    boardRotationZ = -7;
+    boardScale = isCompactLandscape() ? 1.55 : 1;
     startOpen = false;
     renderAll();
     toast('已继续上次进度');
@@ -120,8 +153,150 @@
 
   function bindGlobalKeys() {
     document.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape') hideRules();
+      if (event.key === 'Escape') {
+        hideRules();
+        overviewMode = false;
+        if (game) {
+          renderBoard();
+          renderToggle();
+        }
+      }
     });
+  }
+
+  function clampRotation(value) {
+    return Math.max(-32, Math.min(32, value));
+  }
+
+  function currentLocalPlayer() {
+    return game ? (game.players[game.localPlayerId] || game.players[0]) : null;
+  }
+
+  function applyBoardRotation() {
+    const boardEl = $('board');
+    if (!boardEl) return;
+    if (boardEl.style && typeof boardEl.style.setProperty === 'function') {
+      boardEl.style.setProperty('--board-z', boardRotationZ.toFixed(1) + 'deg');
+    }
+    const handle = $('board-rotate');
+    if (handle) {
+      handle.textContent = isCompactLandscape()
+        ? '↔ ' + Math.round(boardRotationZ) + '°'
+        : '↔ 旋转 ' + Math.round(boardRotationZ) + '°';
+    }
+  }
+
+  function clampScale(value) {
+    return Math.max(0.75, Math.min(2.2, value));
+  }
+
+  function applyBoardScale() {
+    const boardEl = $('board');
+    if (boardEl && boardEl.style && typeof boardEl.style.setProperty === 'function') {
+      boardEl.style.setProperty('--board-scale', boardScale.toFixed(2));
+    }
+    const label = $('board-zoom-label');
+    if (label) label.textContent = Math.round(boardScale * 100) + '%';
+  }
+
+  function setBoardScale(value, updateTokens) {
+    boardScale = clampScale(value);
+    applyBoardScale();
+    if (updateTokens && game && !overviewMode) {
+      const me = currentLocalPlayer();
+      if (me) {
+        recenterBoard(me);
+        renderTokenLayer(me);
+      }
+    }
+  }
+
+  function recenterBoard(me) {
+    const boardEl = $('board');
+    if (!boardEl || overviewMode) return;
+    if (boardEl.style) {
+      boardEl.style.left = '0px';
+      boardEl.style.top = '0px';
+    }
+    if (boardScale <= 1.01 || !boardEl.querySelector) return;
+
+    const tileEl = boardEl.querySelector('[data-index="' + me.pos + '"]');
+    if (!tileEl) return;
+    const tileRect = tileEl.getBoundingClientRect();
+    const tableRect = boardEl.parentElement.getBoundingClientRect();
+    const dx = tableRect.left + tableRect.width / 2 - (tileRect.left + tileRect.width / 2);
+    const dy = tableRect.top + tableRect.height / 2 - (tileRect.top + tileRect.height / 2);
+    boardEl.style.left = dx.toFixed(1) + 'px';
+    boardEl.style.top = dy.toFixed(1) + 'px';
+  }
+
+  function zoomBoard(delta) {
+    if (overviewMode) return;
+    setBoardScale(boardScale + delta, true);
+  }
+
+  function fitBoard() {
+    if (overviewMode) return;
+    setBoardScale(1, true);
+  }
+
+  function focusBoard() {
+    if (overviewMode) return;
+    setBoardScale(1.65, true);
+  }
+
+  function setBoardRotation(value, updateTokens) {
+    boardRotationZ = clampRotation(value);
+    applyBoardRotation();
+    if (updateTokens && game && !overviewMode) {
+      const me = currentLocalPlayer();
+      if (me) renderTokenLayer(me);
+    }
+  }
+
+  function bindBoardRotation() {
+    const boardEl = $('board');
+    const handle = $('board-rotate');
+    if (!boardEl || !handle || typeof boardEl.addEventListener !== 'function') return;
+
+    let drag = null;
+
+    function beginDrag(event) {
+      if (overviewMode) return;
+      if (event.button !== undefined && event.button !== 0) return;
+      drag = { x: event.clientX, z: boardRotationZ };
+      handle.classList.add('dragging');
+      document.body.classList.add('rotating-board');
+      if (event.preventDefault) event.preventDefault();
+      window.addEventListener('pointermove', moveDrag);
+      window.addEventListener('pointerup', endDrag, { once: true });
+    }
+
+    function moveDrag(event) {
+      if (!drag) return;
+      const dx = event.clientX - drag.x;
+      setBoardRotation(drag.z + dx * 0.16, true);
+    }
+
+    function endDrag() {
+      drag = null;
+      handle.classList.remove('dragging');
+      document.body.classList.remove('rotating-board');
+      window.removeEventListener('pointermove', moveDrag);
+    }
+
+    handle.addEventListener('pointerdown', beginDrag);
+    boardEl.addEventListener('pointerdown', function (event) {
+      const target = event.target;
+      const isBackground = target === boardEl ||
+        (target && target.classList && target.classList.contains('empty-cell'));
+      if (isBackground) beginDrag(event);
+    });
+    boardEl.addEventListener('wheel', function (event) {
+      if (overviewMode) return;
+      event.preventDefault();
+      setBoardScale(boardScale + (event.deltaY < 0 ? 0.08 : -0.08), true);
+    }, { passive: false });
   }
 
   // ---------------------------------------------------------------- 存档
@@ -529,7 +704,7 @@
   }
 
   function renderOwnPanel() {
-    const container = $('own-panel');
+    const container = $('own-summary');
     if (!container) return;
     const player = game.players[game.localPlayerId];
     if (!player) { container.innerHTML = ''; return; }
@@ -595,54 +770,252 @@
     return { row: 1 + (index - 30), col: 11 };
   }
 
+  function pixelHouse(owner) {
+    const color = owner ? R.ELEMENTS[owner.element].hex : '#64748b';
+    return '<div class="building-token" style="--owner:' + color + ';">' +
+      '<svg class="building-svg" viewBox="0 0 18 16" shape-rendering="crispEdges" aria-hidden="true">' +
+        '<rect x="2" y="7" width="14" height="8" fill="#cbd5e1"/>' +
+        '<rect x="1" y="4" width="16" height="4" fill="var(--owner)"/>' +
+        '<rect x="4" y="1" width="10" height="4" fill="var(--owner)"/>' +
+        '<rect x="7" y="2" width="4" height="3" fill="#0f172a"/>' +
+        '<rect x="6" y="10" width="3" height="5" fill="#1e293b"/>' +
+        '<rect x="11" y="9" width="3" height="3" fill="#7dd3fc"/>' +
+        '<rect x="2" y="14" width="14" height="1" fill="#0f172a"/>' +
+      '</svg>' +
+      '<span class="building-level">Lv.' + (owner ? owner.level || 1 : 1) + '</span>' +
+    '</div>';
+  }
+
+  function pawnToken(player) {
+    return '<div class="pawn-token" style="--pawn:' + R.ELEMENTS[player.element].hex + ';" title="' + player.name + '">' +
+      '<span class="pawn-head"></span><span class="pawn-body"></span></div>';
+  }
+
+  function tileMarkup(tile, row, col, clickable, options) {
+    const opts = options || {};
+    const elementInfo = R.ELEMENTS[tile.element] || R.ELEMENTS.none;
+    const tileIcon = tile.type === 'chaos' ? '🎴' : elementInfo.icon;
+    const isCorner = R.isCornerTile(tile.index);
+    const activePlayer = E.currentPlayer(game);
+    const isCurrent = activePlayer && activePlayer.pos === tile.index;
+    const isTargeting = clickable && game.phase === P.TARGETING;
+    const pawnsHere = game.players.filter(function (p) {
+      return p.alive && p.pos === tile.index;
+    });
+    let pawnsHtml;
+    if (opts.hideTokens) {
+      pawnsHtml = '';
+    } else if (opts.billboards) {
+      pawnsHtml = pawnsHere.filter(function (p) { return p.id !== game.localPlayerId; })
+        .map(pawnToken).join('');
+    } else {
+      pawnsHtml = pawnsHere.map(function (p) {
+        return '<span class="pawn ' + (p.id === game.currentPlayerIdx ? 'active-pawn' : '') +
+          (p.id === game.localPlayerId ? ' local-pawn' : '') +
+          '" style="background:' + R.ELEMENTS[p.element].hex + ';" title="' + p.name + '"></span>';
+      }).join('');
+    }
+
+    let buildingHtml = '';
+    if (!opts.hideTokens && tile.type === 'normal' && tile.building) {
+      const owner = playerById(tile.building.owner);
+      if (opts.billboards && owner) {
+        buildingHtml = pixelHouse({ element: owner.element, level: tile.building.level });
+      } else {
+        const color = owner ? R.ELEMENTS[owner.element].hex : '#64748b';
+        buildingHtml = '<div class="tile-building" style="background:' + color +
+          ';" data-level="' + tile.building.level + '" title="' + (owner ? owner.name : '') +
+          ' 的领地 · Lv.' + tile.building.level + '">🏰 <b>Lv.' + tile.building.level + '</b></div>';
+      }
+    }
+
+    const click = isTargeting
+      ? ' onclick="MonopolyUI.tileClick(' + tile.index + ')" role="button" tabindex="0"'
+      : '';
+
+    const style = opts.style !== undefined ? opts.style : ('grid-row:' + row + '; grid-column:' + col + ';');
+
+    return '<div class="tile ' + tile.type + ' ' + tile.element + (isCorner ? ' corner' : '') +
+      (isCurrent ? ' current-highlight' : '') + (isTargeting ? ' targeting-cursor' : '') +
+      (opts.className ? ' ' + opts.className : '') +
+      '" data-index="' + tile.index + '" style="' + style + '"' + click + '>' +
+      '<div class="tile-top"><span class="tile-idx">#' + tile.index + '</span><span>' + tileIcon + '</span></div>' +
+      buildingHtml +
+      '<div class="pawns-grid">' + pawnsHtml + '</div>' +
+    '</div>';
+  }
+
+  function pixelHero(element) {
+    const color = R.ELEMENTS[element].hex;
+    return '<div class="pixel-hero" style="--hero:' + color + ';">' +
+      '<div class="pixel-billboard">' +
+        '<div class="pixel-shadow"></div>' +
+        '<span class="pixel-tag">你</span>' +
+        '<svg class="pixel-svg" viewBox="0 0 16 22" shape-rendering="crispEdges" aria-hidden="true">' +
+          '<rect x="4" y="3" width="8" height="2" fill="var(--hero)"/>' +
+          '<rect x="5" y="1" width="6" height="2" fill="var(--hero)"/>' +
+          '<rect x="4" y="4" width="2" height="4" fill="#3b2418"/>' +
+          '<rect x="10" y="4" width="2" height="4" fill="#3b2418"/>' +
+          '<rect x="5" y="4" width="6" height="4" fill="#f0c49b"/>' +
+          '<rect x="6" y="5" width="1" height="1" fill="#111827"/>' +
+          '<rect x="9" y="5" width="1" height="1" fill="#111827"/>' +
+          '<rect x="4" y="8" width="8" height="7" fill="var(--hero)"/>' +
+          '<rect x="3" y="9" width="2" height="6" fill="var(--hero)"/>' +
+          '<rect x="11" y="9" width="2" height="6" fill="var(--hero)"/>' +
+          '<rect x="4" y="12" width="8" height="1" fill="#1f2937"/>' +
+          '<rect x="5" y="15" width="2" height="4" fill="#334155"/>' +
+          '<rect x="9" y="15" width="2" height="4" fill="#334155"/>' +
+          '<rect x="5" y="19" width="2" height="2" fill="#0f172a"/>' +
+          '<rect x="9" y="19" width="2" height="2" fill="#0f172a"/>' +
+          '<rect x="13" y="6" width="1" height="14" fill="#92400e"/>' +
+          '<rect x="12" y="4" width="3" height="3" fill="#facc15"/>' +
+        '</svg>' +
+      '</div>' +
+    '</div>';
+  }
+
   function renderBoard() {
     const boardEl = $('board');
     if (!boardEl) return;
-    const activePlayer = E.currentPlayer(game);
-    const isTargeting = game.phase === P.TARGETING;
+    const me = game.players[game.localPlayerId] || game.players[0];
 
-    let tilesHtml = '';
-    game.tiles.forEach(function (tile) {
-      const pos = getGridPosition(tile.index);
-      const elementInfo = R.ELEMENTS[tile.element];
-      const tileIcon = tile.type === 'chaos' ? '🎴' : elementInfo.icon;
-      const isCorner = R.isCornerTile(tile.index);
-      const isCurrent = activePlayer && activePlayer.pos === tile.index;
-      const pawnsHere = game.players.filter(function (p) {
-        return p.alive && p.pos === tile.index;
-      });
-      const pawnsHtml = pawnsHere.map(function (p) {
-        return '<span class="pawn ' + (p.id === game.currentPlayerIdx ? 'active-pawn' : '') +
-          '" style="background:' + R.ELEMENTS[p.element].hex + ';" title="' + p.name + '"></span>';
-      }).join('');
-
-      let buildingHtml = '';
-      if (tile.type === 'normal' && tile.building) {
-        const owner = playerById(tile.building.owner);
-        const color = owner ? R.ELEMENTS[owner.element].hex : '#64748b';
-        buildingHtml = '<div class="tile-building" style="background:' + color +
-          ';" title="' + (owner ? owner.name : '') + ' 的领地">🏰Lv.' + tile.building.level + '</div>';
+    if (overviewMode) {
+      boardEl.className = 'board overview-board';
+      if (boardEl.style) {
+        boardEl.style.left = '0px';
+        boardEl.style.top = '0px';
       }
+      boardEl.innerHTML = game.tiles.map(function (tile) {
+        const pos = getGridPosition(tile.index);
+        return tileMarkup(tile, pos.row, pos.col, true);
+      }).join('');
+      clearTokenLayer();
+      return;
+    }
 
-      const click = isTargeting
-        ? ' onclick="MonopolyUI.tileClick(' + tile.index + ')" role="button" tabindex="0"'
-        : '';
+    boardEl.className = 'board local-board';
+    applyBoardRotation();
+    applyBoardScale();
+    const pos = getGridPosition(me.pos);
+    const originX = ((pos.col - 1) + 0.5) / 11 * 100;
+    const originY = ((pos.row - 1) + 0.5) / 11 * 100;
+    if (boardEl.style && typeof boardEl.style.setProperty === 'function') {
+      boardEl.style.setProperty('--origin-x', originX.toFixed(2) + '%');
+      boardEl.style.setProperty('--origin-y', originY.toFixed(2) + '%');
+    }
 
-      tilesHtml +=
-        '<div class="tile ' + tile.type + ' ' + tile.element + (isCorner ? ' corner' : '') +
-          (isCurrent ? ' current-highlight' : '') + (isTargeting ? ' targeting-cursor' : '') +
-          '" style="grid-row:' + pos.row + '; grid-column:' + pos.col + ';"' + click + '>' +
-          '<div class="tile-top"><span class="tile-idx">#' + tile.index + '</span><span>' + tileIcon + '</span></div>' +
-          buildingHtml +
-          '<div class="pawns-grid">' + pawnsHtml + '</div>' +
-        '</div>';
-    });
-
-    boardEl.innerHTML = tilesHtml + '<div class="center-console" id="center-console"></div>';
-    renderConsole();
+    boardEl.innerHTML = game.tiles.map(function (tile) {
+      const tilePos = getGridPosition(tile.index);
+      const distance = Math.min(
+        (tile.index - me.pos + R.BOARD_SIZE) % R.BOARD_SIZE,
+        (me.pos - tile.index + R.BOARD_SIZE) % R.BOARD_SIZE
+      );
+      return tileMarkup(tile, tilePos.row, tilePos.col, true, {
+        hideTokens: true,
+        className: distance <= 4 ? 'near-tile' : 'far-tile'
+      });
+    }).join('');
+    recenterBoard(me);
+    renderTokenLayer(me);
   }
 
-  // ---------------------------------------------------------------- 渲染：中央控制台
+  function clearTokenLayer() {
+    const layer = $('token-layer');
+    if (layer) layer.innerHTML = '';
+  }
+
+  function renderTokenLayer(me) {
+    const layer = $('token-layer');
+    const boardEl = $('board');
+    if (!layer || !boardEl || !boardEl.parentElement) return;
+    if (typeof boardEl.querySelector !== 'function') return;
+    layer.innerHTML = '';
+    if (overviewMode) return;
+
+    const tokens = [];
+    const tokenScale = Math.min(1.75, Math.max(0.9, boardScale));
+    const tableRect = boardEl.parentElement.getBoundingClientRect();
+
+    game.tiles.forEach(function (tile) {
+      const tileEl = boardEl.querySelector('[data-index="' + tile.index + '"]');
+      if (!tileEl) return;
+      const rect = tileEl.getBoundingClientRect();
+      // 3D 旋转后的格子锚点：取投影格子的水平中心与落脚高度。
+      const anchorX = rect.left + rect.width / 2;
+      const anchorY = rect.bottom + rect.height * 0.62;
+      if (anchorX < tableRect.left - 8 || anchorX > tableRect.right + 8 ||
+          anchorY < tableRect.top - 8 || anchorY > tableRect.bottom + 8) {
+        return;
+      }
+
+      const players = game.players.filter(function (p) {
+        return p.alive && p.pos === tile.index;
+      });
+      const hasBuilding = tile.type === 'normal' && tile.building;
+      const tileDistance = Math.min(
+        (tile.index - me.pos + R.BOARD_SIZE) % R.BOARD_SIZE,
+        (me.pos - tile.index + R.BOARD_SIZE) % R.BOARD_SIZE
+      );
+      const tokenClass = tileDistance <= 4 ? '' : ' far-token';
+
+      players.forEach(function (player, index) {
+        let offset = 0;
+        if (players.length === 2) {
+          offset = index === 0 ? -22 : 5;
+        } else if (players.length >= 3) {
+          offset = (index - (players.length - 1) / 2) * 18;
+        } else {
+          offset = hasBuilding ? -14 : 0;
+        }
+        if (player.id === game.localPlayerId) {
+          tokens.push('<div class="world-token hero-token' + tokenClass + '" style="--token-scale:' +
+            tokenScale.toFixed(2) + ';left:' + (anchorX + offset) +
+            'px;top:' + anchorY + 'px;">' + pixelHero(player.element) + '</div>');
+        } else {
+          tokens.push('<div class="world-token pawn-world-token' + tokenClass + '" style="--token-scale:' +
+            tokenScale.toFixed(2) + ';left:' + (anchorX + offset) +
+            'px;top:' + anchorY + 'px;">' + pawnToken(player) + '</div>');
+        }
+      });
+
+      if (hasBuilding) {
+        const owner = playerById(tile.building.owner);
+        if (owner) {
+          const buildingOffset = players.length === 0 ? 0 : (players.length === 1 ? 22 : 32);
+          tokens.push('<div class="world-token building-world-token' + tokenClass + '" style="--token-scale:' +
+            tokenScale.toFixed(2) + ';left:' +
+            (anchorX + buildingOffset) + 'px;top:' + (anchorY - 6) + 'px;">' +
+            pixelHouse({ element: owner.element, level: tile.building.level }) + '</div>');
+        }
+      }
+    });
+
+    layer.innerHTML = tokens.join('');
+  }
+
+  function renderToggle() {
+    const button = $('board-toggle');
+    if (!button) return;
+    button.textContent = overviewMode ? '返回局部视角' : '全图总览';
+    button.classList.toggle('active', overviewMode);
+    const handle = $('board-rotate');
+    if (handle) handle.classList.toggle('hidden', overviewMode);
+    const zoom = $('board-zoom');
+    if (zoom) zoom.classList.toggle('hidden', overviewMode);
+  }
+
+  function toggleBoardMode(force) {
+    if (!game) return;
+    overviewMode = typeof force === 'boolean' ? force : !overviewMode;
+    renderBoard();
+    renderToggle();
+  }
+
+  // 兼容旧调用：全图现在改为就地切换，不再弹窗。
+  function openFullBoard() { toggleBoardMode(true); }
+  function closeFullBoard() { toggleBoardMode(false); }
+
+  // ---------------------------------------------------------------- 渲染：底部控制台
 
   function diceDots(value) {
     const layouts = {
@@ -664,7 +1037,7 @@
   }
 
   function renderConsole() {
-    const consoleEl = $('center-console');
+    const consoleEl = $('control-panel');
     if (!consoleEl) return;
 
     const player = actorForPhase();
@@ -724,7 +1097,8 @@
     } else if (game.phase === P.TARGETING) {
       bodyHtml =
         '<div class="console-hint" style="color:#34d399;font-weight:700;font-size:15px;">💫 传送准备就绪</div>' +
-        '<div class="console-hint">请直接点击棋盘上任意一个格子进行传送。</div>';
+        '<div class="console-hint">点击本地棋盘，或打开全图选择任意格子。</div>' +
+        '<button class="btn btn-primary" onclick="MonopolyUI.toggleBoardMode(true)">切换到全图选择</button>';
     } else if (game.phase === P.MOVING) {
       bodyHtml = '<div class="moving-text">棋子移动中…</div>';
     } else if (game.phase === P.ACTION) {
@@ -847,11 +1221,24 @@
   function battleElementCard(key, side, index, selected, animate) {
     return '<div class="game-card element elem-' + key + ' draggable' +
       (selected ? ' selected' : '') + (animate ? ' deal-in' : '') + '" draggable="true"' +
+      ' data-reserve-index="' + index + '" data-side="' + side + '"' +
       ' onclick="MonopolyUI.toggleBattleSelect' + side + '(' + index + ')"' +
       ' ondragstart="MonopolyUI.battleDragStart(event,\'' + side + '\',' + index + ')"' +
       ' ondragend="MonopolyUI.battleDragEnd(event)">' +
       '<div class="card-art">' + R.ELEMENTS[key].icon + '</div>' +
       '<div class="card-name">' + R.ELEMENTS[key].name + '</div></div>';
+  }
+
+  function battleSelectedCard(key, side, index) {
+    return '<div class="game-card element elem-' + key + ' selected zone-card draggable" draggable="true"' +
+      ' data-zone-index="' + index + '" data-side="' + side + '"' +
+      ' title="拖回战备区可取消" ' +
+      ' onclick="MonopolyUI.toggleBattleSelect' + side + '(' + index + ')"' +
+      ' ondragstart="MonopolyUI.battleDragBackStart(event,\'' + side + '\',' + index + ')"' +
+      ' ondragend="MonopolyUI.battleDragEnd(event)">' +
+      '<div class="card-art">' + R.ELEMENTS[key].icon + '</div>' +
+      '<div class="card-name">' + R.ELEMENTS[key].name + '</div>' +
+      '<div class="zone-card-hint">拖回战备取消</div></div>';
   }
 
   function battleStaticCard(key) {
@@ -891,18 +1278,23 @@
 
     if (game.phase === P.BATTLE_A_PICK) {
       const handA = battle.reserveA.map(function (key, index) {
-        return battleElementCard(key, 'A', index, battle.selectedA.indexOf(index) !== -1, animateHand);
+        if (battle.selectedA.indexOf(index) !== -1) return '';
+        return battleElementCard(key, 'A', index, false, animateHand);
       }).join('');
       const selectedA = battle.selectedA.map(function (index) {
-        return battleStaticCard(battle.reserveA[index]);
+        return battleSelectedCard(battle.reserveA[index], 'A', index);
       }).join('');
 
       stage =
-        '<div class="console-hint" style="color:#93c5fd;">从手牌把元素<strong>拖到攻击区</strong>，也可以点击选择：</div>' +
+        '<div class="console-hint" style="color:#93c5fd;">从手牌把元素<strong>拖到攻击区</strong>，也可以点击选择；从攻击区拖回手牌可取消：</div>' +
         '<div class="battle-arena">' +
           '<div class="battle-side">' +
             '<div class="battle-side-title">你的元素手牌</div>' +
-            '<div class="battle-hand">' + handA + '</div>' +
+            '<div class="battle-hand reserve-hand" ondragover="MonopolyUI.battleDragOver(event)" ' +
+              'ondragleave="MonopolyUI.battleDragLeave(event)" ' +
+              'ondrop="MonopolyUI.battleDropReserve(event,\'A\')">' +
+              (handA || '<span class="empty-drop">已全部放入攻击区</span>') +
+            '</div>' +
             battlePile(attacker, battle.reserveA.length, '你的元素') +
           '</div>' +
           '<div class="battle-side">' +
@@ -923,10 +1315,11 @@
     } else if (game.phase === P.BATTLE_B_PICK) {
       const playedA = battle.playedA.map(battleStaticCard).join('');
       const handB = battle.reserveB.map(function (key, index) {
-        return battleElementCard(key, 'B', index, battle.selectedB.indexOf(index) !== -1, animateHand);
+        if (battle.selectedB.indexOf(index) !== -1) return '';
+        return battleElementCard(key, 'B', index, false, animateHand);
       }).join('');
       const selectedB = battle.selectedB.map(function (index) {
-        return battleStaticCard(battle.reserveB[index]);
+        return battleSelectedCard(battle.reserveB[index], 'B', index);
       }).join('');
 
       stage =
@@ -942,7 +1335,11 @@
               'ondrop="MonopolyUI.battleDrop(event,\'B\')">' +
               (selectedB || '<span class="empty-drop">拖入完全相同的手牌</span>') +
             '</div>' +
-            '<div class="battle-hand">' + handB + '</div>' +
+            '<div class="battle-hand reserve-hand" ondragover="MonopolyUI.battleDragOver(event)" ' +
+              'ondragleave="MonopolyUI.battleDragLeave(event)" ' +
+              'ondrop="MonopolyUI.battleDropReserve(event,\'B\')">' +
+              (handB || '<span class="empty-drop">已全部放入防御区</span>') +
+            '</div>' +
             battlePile(defender, battle.reserveB.length, '你的元素') +
           '</div>' +
         '</div>' +
@@ -969,8 +1366,16 @@
   }
 
   function renderAll() {
+    const appEl = $('app');
+    if (appEl) {
+      const expanded = game && [P.BATTLE_SHIELD_PROMPT, P.BATTLE_A_PICK, P.BATTLE_B_PICK, P.BATTLE_RESULT]
+        .indexOf(game.phase) !== -1;
+      appEl.classList.toggle('battle-mode', expanded);
+    }
     renderFrames();
     renderBoard();
+    renderConsole();
+    renderToggle();
   }
 
   // ---------------------------------------------------------------- 规则面板
@@ -1046,10 +1451,19 @@
     if (event && event.currentTarget) event.currentTarget.classList.add('dragging');
   }
 
+  function battleDragBackStart(event, side, index) {
+    battleDrag = { side: side + '_BACK', index: index };
+    if (event && event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      try { event.dataTransfer.setData('text/plain', side + '_BACK:' + index); } catch (error) { /* ignore */ }
+    }
+    if (event && event.currentTarget) event.currentTarget.classList.add('dragging');
+  }
+
   function battleDragEnd(event) {
     if (event && event.currentTarget) event.currentTarget.classList.remove('dragging');
     battleDrag = null;
-    const zones = document.querySelectorAll('.drop-zone.drag-over');
+    const zones = document.querySelectorAll('.drop-zone.drag-over, .reserve-hand.drag-over');
     for (let i = 0; i < zones.length; i += 1) zones[i].classList.remove('drag-over');
   }
 
@@ -1075,11 +1489,25 @@
     }
   }
 
+  function battleDropReserve(event, side) {
+    if (event) event.preventDefault();
+    if (event && event.currentTarget) event.currentTarget.classList.remove('drag-over');
+    if (!battleDrag || battleDrag.side !== side + '_BACK') return;
+    const index = battleDrag.index;
+    battleDrag = null;
+    if (side === 'A') {
+      if (E.toggleBattleSelectA(game, index)) renderConsole();
+    } else if (side === 'B') {
+      if (E.toggleBattleSelectB(game, index)) renderConsole();
+    }
+  }
+
   // ---------------------------------------------------------------- 对外 API（给 inline onclick 用）
 
   const UI = {
     start: start,
     startGame: startGame,
+    chooseFaction: chooseFaction,
     continueGame: continueGame,
     newGame: newGame,
     restart: restart,
@@ -1087,6 +1515,9 @@
     loadGame: loadGame,
     showRules: showRules,
     hideRules: hideRules,
+    openFullBoard: openFullBoard,
+    closeFullBoard: closeFullBoard,
+    toggleBoardMode: toggleBoardMode,
     // 调试 / 自动化测试用：拿到当前状态并强制重绘。
     getState: function () { return game; },
     render: function () { renderAll(); },
@@ -1109,6 +1540,7 @@
     tileClick: function (index) {
       if (!canHumanAct()) return;
       if (E.teleport(game, index)) {
+        toggleBoardMode(false);
         renderAll();
         persist();
       }
@@ -1220,10 +1652,16 @@
     },
     endTurn: function () { act(E.endTurn); },
     battleDragStart: battleDragStart,
+    battleDragBackStart: battleDragBackStart,
     battleDragEnd: battleDragEnd,
     battleDragOver: battleDragOver,
     battleDragLeave: battleDragLeave,
-    battleDrop: battleDrop
+    battleDrop: battleDrop,
+    battleDropReserve: battleDropReserve,
+    setBoardRotation: function (value) { setBoardRotation(value, true); },
+    zoomBoard: zoomBoard,
+    fitBoard: fitBoard,
+    focusBoard: focusBoard
   };
 
   root.MonopolyUI = UI;

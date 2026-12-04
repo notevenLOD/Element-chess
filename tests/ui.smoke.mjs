@@ -9,6 +9,11 @@ class ClassList {
   constructor() { this.set = new Set(); }
   add(...names) { names.forEach((name) => this.set.add(name)); }
   remove(...names) { names.forEach((name) => this.set.delete(name)); }
+  toggle(name, force) {
+    const next = force === undefined ? !this.set.has(name) : !!force;
+    if (next) this.set.add(name); else this.set.delete(name);
+    return next;
+  }
   contains(name) { return this.set.has(name); }
 }
 
@@ -21,6 +26,11 @@ class ElementStub {
     this.classList = new ClassList();
     this.attributes = {};
     this.children = [];
+  }
+  get className() { return Array.from(this.classList.set).join(' '); }
+  set className(value) {
+    this.classList = new ClassList();
+    String(value || '').split(/\s+/).filter(Boolean).forEach((name) => this.classList.add(name));
   }
   setAttribute(key, value) { this.attributes[key] = String(value); }
   getAttribute(key) { return this.attributes[key]; }
@@ -37,9 +47,9 @@ function el(id) {
 }
 
 [
-  'board', 'center-console', 'toast', 'rules-modal', 'start-screen',
-  'continue-btn', 'top-meta', 'opponents', 'own-panel', 'log-list',
-  'log-count', 'card-layer'
+  'app', 'board', 'control-panel', 'toast', 'rules-modal', 'start-screen',
+  'continue-btn', 'top-meta', 'opponents', 'own-panel', 'own-summary', 'log-list',
+  'log-count', 'card-layer', 'board-toggle'
 ].forEach((id) => el(id));
 el('rules-modal').classList.add('hidden');
 
@@ -72,8 +82,8 @@ const UI = globalThis.MonopolyUI;
 const E = globalThis.MonopolyEngine;
 const P = E.PHASES;
 
-function consoleHtml() { return el('center-console').innerHTML; }
-function ownHtml() { return el('own-panel').innerHTML; }
+function consoleHtml() { return el('control-panel').innerHTML; }
+function ownHtml() { return el('own-summary').innerHTML; }
 function opponentHtml() { return el('opponents').innerHTML; }
 function visible(id) { return !el(id).classList.contains('hidden'); }
 
@@ -97,7 +107,14 @@ assert.equal(game.phase, P.ROLL);
 assert.equal(game.localPlayerId, 0);
 assert.equal(game.players[0].controller, 'human');
 assert.equal(game.players[1].controller, 'ai');
-assert.equal((el('board').innerHTML.match(/class="tile /g) || []).length, 40, '应渲染 40 格');
+const localTileCount = (el('board').innerHTML.match(/data-index="/g) || []).length;
+assert.equal(localTileCount, 40, '局部视角应渲染完整 40 格棋盘');
+assert.ok(el('board').innerHTML.includes('near-tile'), '应高亮玩家附近格子');
+assert.ok(el('board').innerHTML.includes('far-tile'), '应压暗远处格子');
+UI.focusBoard();
+UI.zoomBoard(-0.15);
+UI.fitBoard();
+assert.ok(el('board').classList.contains('local-board'), '默认应为伪 3D 本地棋盘');
 assert.ok(ownHtml().includes('玩家 1'), '己方详情应显示玩家 1');
 assert.ok(ownHtml().includes('CHARACTER'), '己方应有占位人物卡');
 assert.ok(ownHtml().includes('魔法牌堆'), '己方应显示魔法牌堆');
@@ -174,7 +191,19 @@ const fakeEvent = {
 UI.battleDragStart(fakeEvent, 'A', 0);
 UI.battleDrop(fakeEvent, 'A');
 assert.ok(game.battle.selectedA.includes(0), '拖拽后应选中 0 号战备');
+assert.ok(!consoleHtml().includes('data-reserve-index="0"'), '选中的牌应从战备手牌消失');
 checkRender('BATTLE_A_PICK_SELECTED', ['攻击区']);
+
+// 7.1 从攻击区拖回战备区应取消选择
+UI.battleDragBackStart(fakeEvent, 'A', 0);
+UI.battleDropReserve(fakeEvent, 'A');
+assert.ok(!game.battle.selectedA.includes(0), '拖回后应取消选择');
+assert.ok(consoleHtml().includes('data-reserve-index="0"'), '拖回后应重新出现在战备手牌');
+
+// 再次拖入，继续战斗流程
+UI.battleDragStart(fakeEvent, 'A', 0);
+UI.battleDrop(fakeEvent, 'A');
+assert.ok(game.battle.selectedA.includes(0), '再次拖入攻击区');
 
 UI.confirmAttackA();
 assert.equal(game.phase, P.BATTLE_B_PICK);
@@ -192,7 +221,15 @@ game.players[1].isAI = true;
 // 9. 风行传送
 game.phase = P.TARGETING;
 checkRender('TARGETING', ['传送准备就绪']);
-assert.ok(el('board').innerHTML.includes('targeting-cursor'), '传送阶段棋盘应可点击');
+assert.ok(el('board').innerHTML.includes('targeting-cursor'), '传送阶段本地棋盘应可点击');
+UI.toggleBoardMode(true);
+assert.ok(el('board').classList.contains('overview-board'), '大按钮应切换到传统总览');
+assert.equal((el('board').innerHTML.match(/class="tile /g) || []).length, 40, '总览应渲染 40 格');
+game.tiles[1].building = { owner: 1, level: 2 };
+UI.render();
+assert.ok(el('board').innerHTML.includes('Lv.2'), '全图总览应显示建筑等级');
+UI.toggleBoardMode(false);
+assert.ok(el('board').classList.contains('local-board'), '再次切换应回本地视野');
 
 // 10. 战斗结算 / 回合结束 / 游戏结束
 game.battle.lastOutcome = { ended: true, message: '测试结算文案' };
@@ -257,5 +294,12 @@ fresh.players[0].magicCards = ['wine'];
 UI.useCard(0);
 assert.equal(fresh.players[0].magicCards.length, 1, '满血不应消耗生命之酒');
 assert.ok(el('toast').textContent.includes('生命值已满'), '应提示生命值已满');
+
+// 16. 初始阵营选择
+UI.chooseFaction('wind');
+UI.startGame();
+const factionGame = UI.getState();
+assert.equal(factionGame.players[0].element, 'wind', '玩家 1 应使用选择的阵营');
+assert.equal(factionGame.players[1].element, 'water', '其他玩家元素不变');
 
 console.log('UI 冒烟测试通过：单机牌桌 / 牌堆 / 抽牌 / 拖拽战斗 / 存读档 / 全阶段渲染');

@@ -10,7 +10,7 @@
   const ELEMENTS = {
     fire:    { key: 'fire',    name: '火', colorName: '红色', icon: '🔥', hex: '#ef4444' },
     water:   { key: 'water',   name: '水', colorName: '蓝色', icon: '💧', hex: '#3b82f6' },
-    thunder: { key: 'thunder', name: '雷', colorName: '黄色', icon: '⚡', hex: '#eab308' },
+    thunder: { key: 'thunder', name: '雷', colorName: '黄色', icon: '🌩️', hex: '#eab308' },
     wind:    { key: 'wind',    name: '风', colorName: '绿色', icon: '🌪️', hex: '#22c55e' },
     none:    { key: 'none',    name: '无', colorName: '无色', icon: '⚪', hex: '#94a3b8' }
   };

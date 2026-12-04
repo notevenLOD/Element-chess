@@ -27,20 +27,42 @@
     </header>
 
     <main class="stage">
-      <div class="table-wrap">
-        <div class="table">
-          <div class="board" id="board"></div>
+      <aside class="left-rail">
+        <div class="rail-title">其他玩家</div>
+        <div id="opponents" class="opponents"></div>
+        <aside class="log-panel">
+          <div class="log-head"><span>战报</span><span id="log-count" class="log-count"></span></div>
+          <div id="log-list" class="log-list"></div>
+        </aside>
+      </aside>
+
+      <div class="board-column">
+        <div class="table-wrap">
+          <div class="table">
+            <div class="board local-board" id="board"></div>
+            <div id="board-rotate" class="board-rotate" title="左右拖拽调整棋盘 Z 轴角度">↔ 拖拽旋转</div>
+            <div id="board-zoom" class="board-zoom" aria-label="棋盘缩放">
+              <button type="button" onclick="MonopolyUI.zoomBoard(-0.15)" title="缩小">−</button>
+              <span id="board-zoom-label">100%</span>
+              <button type="button" onclick="MonopolyUI.zoomBoard(0.15)" title="放大">＋</button>
+              <button type="button" class="zoom-fit" onclick="MonopolyUI.fitBoard()">全盘</button>
+              <button type="button" class="zoom-focus" onclick="MonopolyUI.focusBoard()">聚焦</button>
+            </div>
+          </div>
         </div>
+        <div id="token-layer" class="token-layer" aria-hidden="true"></div>
       </div>
-      <div id="opponents" class="opponents"></div>
     </main>
 
-    <section id="own-panel" class="own-panel"></section>
+    <div class="board-toggle-row">
+      <button id="board-toggle" class="board-toggle-btn" type="button"
+              onclick="MonopolyUI.toggleBoardMode()">全图总览</button>
+    </div>
 
-    <aside class="log-panel">
-      <div class="log-head"><span>战报</span><span id="log-count" class="log-count"></span></div>
-      <div id="log-list" class="log-list"></div>
-    </aside>
+    <section id="own-panel" class="own-panel">
+      <div id="own-summary" class="own-summary"></div>
+      <div id="control-panel" class="control-panel"></div>
+    </section>
   </div>
 
   <div id="card-layer" class="card-layer" aria-hidden="true"></div>
@@ -51,6 +73,20 @@
       <div class="start-kicker">ELEMENT-CHESS</div>
       <h1 class="start-title">四元素大富翁</h1>
       <p class="start-subtitle">横屏牌桌 · 单人对战 3 个 AI</p>
+
+      <div class="faction-select">
+        <div class="faction-label">选择你的元素阵营</div>
+        <div class="faction-row">
+          <button class="faction-pick elem-fire selected" type="button" data-element="fire"
+                  onclick="MonopolyUI.chooseFaction('fire')"><span>🔥</span>火</button>
+          <button class="faction-pick elem-water" type="button" data-element="water"
+                  onclick="MonopolyUI.chooseFaction('water')"><span>💧</span>水</button>
+          <button class="faction-pick elem-thunder" type="button" data-element="thunder"
+                  onclick="MonopolyUI.chooseFaction('thunder')"><span>🌩️</span>雷</button>
+          <button class="faction-pick elem-wind" type="button" data-element="wind"
+                  onclick="MonopolyUI.chooseFaction('wind')"><span>🌪️</span>风</button>
+        </div>
+      </div>
 
       <button class="mode-card mode-ai" type="button" onclick="MonopolyUI.startGame()">
         <span class="mode-icon">🤖</span>

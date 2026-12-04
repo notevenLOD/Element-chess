@@ -599,6 +599,14 @@ test('牌堆：魔法/混沌每种 8 张，使用或抽完后立刻洗回', func
   assert.equal(game.decks.chaos.length, 48, '混沌卡结算后洗回牌堆');
 });
 
+test('初始阵营：玩家 1 可选择自己的元素', function () {
+  const game = E.createGame({ playerElement: 'wind', rng: E.makeRng(88) });
+  const player = game.players[0];
+  assert.equal(player.element, 'wind');
+  assert.ok(player.elements.wind >= 4, '初始本色元素跟随阵营');
+  assert.equal(game.players[1].element, 'water', '其他玩家仍按原配置');
+});
+
 test('联机预留：controller / remotePlayers / localPlayerId', function () {
   const game = E.createGame({
     mode: 'online',
