@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Element-chess · 四元素大富翁 · HD-2D 3D桌游</title>
+  <script type="module" crossorigin src="./assets/index-CDpJO1fA.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CoxBDS_-.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header class="topbar">
+      <div id="top-meta" class="top-meta"></div>
+      <div class="crown-rule" aria-hidden="true"></div>
+      <button type="button" class="gear-toggle" aria-label="设置" title="设置" popovertarget="game-settings">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <defs><linearGradient id="gold-teeth" x2=".3" y2="1">
+            <stop stop-color="#fff1bf"/><stop offset=".58" stop-color="#e4ae5d"/><stop offset="1" stop-color="#97602a"/>
+          </linearGradient></defs>
+          <path fill="url(#gold-teeth)" fill-rule="evenodd" d="M13 1h6l.8 4 2.5 1 3.4-2.2 4.2 4.3-2.2 3.3 1 2.5 3.3.6v4.7l-3.8.8-1 2.4 2 3.2-4.3 4.1-3.3-2.2-2.4 1-.7 3.5h-5.3l-.8-3.7-2.6-1-3.1 2.1-4-4.1 2.1-3.4-1-2.4-3.8-.8v-5.4l3.9-.7 1-2.5L2.8 7l4.1-4 3.3 2.3 2.3-.9ZM16 9a7 7 0 1 0 0 14 7 7 0 1 0 0-14"/>
+          <circle cx="16" cy="16" r="4" fill="#9e1727" stroke="#e4aa58"/><circle cx="15" cy="15" r="1.5" fill="#ffb1a5"/>
+        </svg>
+      </button>
+      <div id="game-settings" popover aria-label="游戏设置">
+        <button type="button" onclick="MonopolyUI.showRules()">规则</button>
+        <button type="button" onclick="MonopolyUI.saveGame(true)">存档</button>
+        <button type="button" onclick="MonopolyUI.loadGame()">读档</button>
+        <button type="button" onclick="MonopolyUI.restart()">重开</button>
+      </div>
+    </header>
+
+    <main class="stage">
+      <aside class="left-rail">
+        <div class="rail-title">其他旅人</div>
+        <div id="opponents" class="opponents"></div>
+        <aside class="log-panel">
+          <div class="log-head"><span>战报</span><span id="log-count" class="log-count"></span></div>
+          <div id="log-list" class="log-list"></div>
+        </aside>
+      </aside>
+
+      <div class="board-column">
+        <div class="table-wrap table-wrap-3d">
+          <div class="table table-3d" id="table-3d-root">
+            <div id="scene-canvas-wrap" class="scene-canvas-wrap"></div>
+            <div class="board local-board hidden" id="board"></div>
+            <div id="tile-tooltip" class="tile-tooltip hidden" aria-hidden="true"></div>
+
+            <div id="board-rotate" class="board-rotate" title="左键拖拽360°旋转 · 右键平移 · 滚轮缩放">
+              左键旋转 · 滚轮缩放
+            </div>
+            <div id="board-zoom" class="board-zoom" aria-label="3D镜头控制">
+              <button type="button" onclick="MonopolyUI.zoomBoard(-0.18)" title="拉远镜头">−</button>
+              <span id="board-zoom-label">100%</span>
+              <button type="button" onclick="MonopolyUI.zoomBoard(0.18)" title="拉近镜头">＋</button>
+              <button type="button" class="zoom-fit" onclick="MonopolyUI.fitBoard()">全盘</button>
+              <button type="button" class="zoom-focus" onclick="MonopolyUI.focusBoard()">聚焦</button>
+              <button type="button" id="board-toggle" onclick="MonopolyUI.toggleBoardMode()" aria-pressed="false">平面</button>
+            </div>
+          </div>
+        </div>
+        <div id="token-layer" class="token-layer hidden" aria-hidden="true"></div>
+      </div>
+    </main>
+
+
+    <section id="own-panel" class="own-panel">
+      <div id="own-summary" class="own-summary"></div>
+      <div id="control-panel" class="control-panel"></div>
+    </section>
+  </div>
+
+  <div id="card-layer" class="card-layer" aria-hidden="true"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <dialog id="role-dialog" aria-labelledby="role-heading"></dialog>
+  <div id="start-screen" class="start-screen" data-step="home">
+    <div class="table-dusk"></div>
+    <section class="table-menu">
+      <svg class="table-mark" viewBox="0 0 300 68" fill="none" stroke="currentColor" aria-hidden="true">
+        <path d="M0 35h110l23-16 17-17 17 17 23 16h110M46 40h62l24 14 18 12 18-12 24-14h62M72 30h32l24-11M228 30h-32l-24-11"/>
+        <circle cx="150" cy="34" r="23"/><path d="M150 6l7 22 21 6-21 6-7 22-7-22-21-6 21-6Z" fill="currentColor"/><path fill="#8e1925" d="M150 19l8 15-8 15-8-15Z"/>
+      </svg>
+      <h1>四元素大富翁</h1><div class="table-wordmark">ELEMENT CHESS</div>
+      <nav id="table-nav" aria-label="开始菜单"></nav>
+    </section>
+    <button class="table-back" onclick="MonopolyUI.tableBack()">‹　返回</button>
+    <header id="table-heading" class="table-heading" aria-live="polite"></header>
+    <div id="table-choices"></div>
+    <div id="table-notice" role="status"></div>
+  </div>
+
+  <div id="rules-modal" class="rules-modal hidden" aria-hidden="true">
+    <div class="rules-panel" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+      <div class="rules-head">
+        <h2 id="rules-title">Element-chess · 玩法规则</h2>
+        <button class="rules-close" type="button" title="关闭" onclick="MonopolyUI.hideRules()">✕</button>
+      </div>
+
+      <div class="rules-body">
+        <h3>目标</h3>
+        <p>四位元素旅人各守一方。把其他玩家的生命值打到 0，<strong>最后存活者获胜</strong>。开局从三张随机角色卡中选一张，角色决定生命、骰子、初始手牌数和专属技能。每人先获得 4 张阵营元素牌，再按初始手牌数随机抽取元素牌。点击角色卡可查看技能。出局时，击杀者只继承其<strong>元素与魔法卡</strong>，出局者的<strong>领地全部拆除</strong>——避免击杀一次就滚雪球。</p>
+
+        <h3>一个回合怎么走</h3>
+        <ul>
+          <li><strong>掷骰</strong>：根据角色掷 3 或 4 颗骰子（命运之眼可永久增加骰子数量）。</li>
+          <li><strong>每回合速度为 2</strong>：从「骰子点数 / ⚡行动 / 👢风行之靴」中选满 2 项。</li>
+          <li><strong>移动</strong>：所选骰子的点数之和就是步数，像素立牌棋子逐格跳跃前进（经过起点没有奖励）。</li>
+          <li><strong>落点结算</strong>：踩到别人的建筑要交过路费；之后若选了 ⚡ 行动，就执行一次行动。</li>
+          <li><strong>遭遇战</strong>：落点上有其他玩家时，可以选择发起战斗，也可以跳过。</li>
+        </ul>
+
+        <h3>天崩地裂</h3>
+        <p>仅剩两名玩家时，岩浆海上升起黑曜石十字路。回合开始若站在魔法阵（#5、#15、#25、#35），可以免费传送到另一个魔法阵，再掷骰。每回合限一次，也可直接掷骰。传送不会触发落地行动或战斗。</p>
+
+        <h3>落点与过路费</h3>
+        <ul>
+          <li>建筑最高 <strong>Lv.3</strong>。Lv.1、Lv.2、Lv.3 分别随机收取 <strong>2、4、6 张元素卡</strong>，交给房主。</li>
+          <li>元素不足时，交出剩余的元素卡，再扣 <strong>1 点生命</strong>，与缺少的数量无关。</li>
+          <li>踩到自己的建筑不收费。</li>
+        </ul>
+
+        <h3>3D 棋盘与特殊格子</h3>
+        <ul>
+          <li><strong>中央草地与牌堆祭坛</strong>：棋盘内圈为 3D 草地庭院，安放着 32 张魔法 3D 牌堆与 48 张混沌 3D 牌堆。</li>
+          <li><strong>魔法阵 #5 / #15 / #25 / #35</strong>：发光符文阵，可祈祷或炼成抽取 3D 魔法卡。</li>
+          <li><strong>荒地 #3 / #13 / #23 / #33</strong>：碎岩荒原，不能建造、不能提取，可以祈祷。</li>
+          <li><strong>混沌格 #8 / #18 / #28 / #38</strong>：深渊漩涡祭坛，额外可以抽 1 张 3D 混沌卡，抽到立即生效。</li>
+        </ul>
+
+        <h3>行动（需要先选 ⚡）</h3>
+        <div class="rules-grid">
+          <div class="rules-card"><strong>🏗️ 建造 / 升级</strong><br/>在元素地上建造像素建筑立牌；升级费用 = 当前等级 + 1 个本色元素。</div>
+          <div class="rules-card"><strong>🙏 祈祷</strong><br/>从四元素中<strong>任选 1 个</strong>获得 1 张。头足鲨可选两种不同元素。</div>
+          <div class="rules-card"><strong>⛏️ 提取</strong><br/>获得 2 个本地元素；自己建筑额外提供等级数量的随机元素。</div>
+          <div class="rules-card"><strong>🔮 炼成</strong><br/>仅在魔法阵可用：消耗四元素各 1 个，从 3D 魔法牌堆抽 1 张魔法卡。</div>
+          <div class="rules-card"><strong>🎴 混沌卡</strong><br/>仅在混沌格可用：从 3D 混沌牌堆抽 1 张，立即结算并洗回。</div>
+        </div>
+
+        <h3>混沌卡（6 种 × 8 张）</h3>
+        <div class="rules-grid">
+          <div class="rules-card"><strong>📉 元素衰弱</strong><br/>数量最多的元素 -2（并列时随机一种）。</div>
+          <div class="rules-card"><strong>📈 元素爆发</strong><br/>所有元素 +1。</div>
+          <div class="rules-card"><strong>⚔️ 激愤进军</strong><br/>立刻前进至最近的敌方建筑，并结算过路费。</div>
+          <div class="rules-card"><strong>🏠 思乡之情</strong><br/>立刻前进至最近的友方建筑，并进行一次提取。</div>
+          <div class="rules-card"><strong>🍷 无上佳肴</strong><br/>获得一张生命之酒。</div>
+          <div class="rules-card"><strong>♨️ 温泉小憩</strong><br/>若生命值未满，恢复 1 点生命。</div>
+        </div>
+
+        <h3>战斗</h3>
+        <ul>
+          <li>双方各抽最多 <strong>6 张</strong>战备，进攻方最多出 <strong>3 张</strong>。元素不足时抽取全部剩余元素，雷光炮直接使用已支付的 1–3 张元素进攻。</li>
+          <li>进攻方从手牌<strong>拖动</strong>元素到攻击区；防守方必须从手牌拖出<strong>完全相同</strong>的组合才能防住。</li>
+          <li>防不住则失去 <strong>1 点生命</strong>；防守方没有任何元素时直接失去 1 点生命。</li>
+          <li>打出的元素会被消耗，未打出的战备会归还。打出完全匹配的组合时，防守方免伤并自动反击，进攻方失去 <strong>1 点生命</strong>。战神之盾直接结束战斗，不触发反击。</li>
+        </ul>
+
+        <h3>魔法卡与 3D 牌堆</h3>
+        <div class="rules-grid">
+          <div class="rules-card"><strong>👁️ 命运之眼</strong><br/>永久 +1 投掷骰子数量，可叠加；使用后洗回魔法牌堆。</div>
+          <div class="rules-card"><strong>🍷 生命之酒</strong><br/>恢复 1 点生命，不超过上限；满血时不能使用。</div>
+          <div class="rules-card"><strong>👢 风行之靴</strong><br/>掷骰后作为组合中的 1 项使用，点击任意 3D 棋盘格或平面地图格子直接传送。</div>
+          <div class="rules-card"><strong>🛡️ 战神之盾</strong><br/>对手确认出牌后，可查看攻击组合再决定是否使用。用盾免伤，不反击，对手已打出的牌照常消耗。</div>
+        </div>
+      </div>
+
+      <div class="rules-foot">
+        <button class="btn btn-primary" type="button" onclick="MonopolyUI.hideRules()">返回牌桌</button>
+      </div>
+    </div>
+  </div>
+
+</body>
+</html>
