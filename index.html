@@ -3,11 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Element-chess · 四元素大富翁 · HD-2D 3D桌游</title>
-  <script type="module" crossorigin src="./assets/index-jdPbwLEl.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CHg02Vsc.css">
+  <title>四界崩坏</title>
+  <script type="module" crossorigin src="./assets/index-sVEhxrwd.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CZvt29dU.css">
 </head>
 <body>
+  <dialog id="opening" aria-label="四界崩坏 · 序幕">
+    <button type="button" class="opening-next" aria-label="下一幕" autofocus>
+      <span id="opening-line" aria-live="polite"></span>
+    </button>
+    <button type="button" class="opening-skip">跳过 <span aria-hidden="true">»</span></button>
+  </dialog>
   <div id="app" class="app-shell">
     <header class="topbar">
       <div id="top-meta" class="top-meta"></div>
@@ -92,7 +98,7 @@
         <path d="M0 35h110l23-16 17-17 17 17 23 16h110M46 40h62l24 14 18 12 18-12 24-14h62M72 30h32l24-11M228 30h-32l-24-11"/>
         <circle cx="150" cy="34" r="23"/><path d="M150 6l7 22 21 6-21 6-7 22-7-22-21-6 21-6Z" fill="currentColor"/><path fill="#8e1925" d="M150 19l8 15-8 15-8-15Z"/>
       </svg>
-      <h1>四元素大富翁</h1><div class="table-wordmark">ELEMENT CHESS</div>
+      <h1>四界崩坏</h1><div class="table-wordmark">SHATTERED REALMS</div>
       <nav id="table-nav" aria-label="开始菜单"></nav>
     </section>
     <button class="table-back" onclick="MonopolyUI.tableBack()">‹　返回</button>
@@ -104,7 +110,7 @@
   <div id="rules-modal" class="rules-modal hidden" aria-hidden="true">
     <div class="rules-panel" role="dialog" aria-modal="true" aria-labelledby="rules-title">
       <div class="rules-head">
-        <h2 id="rules-title">Element-chess · 玩法规则</h2>
+        <h2 id="rules-title">四界崩坏 · 玩法规则</h2>
         <button class="rules-close" type="button" title="关闭" onclick="MonopolyUI.hideRules()">✕</button>
       </div>
 
