@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Element-chess · 四元素大富翁 · HD-2D 3D桌游</title>
-  <script type="module" crossorigin src="./assets/index-CdV7iiGO.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-npQNstb6.css">
+  <script type="module" crossorigin src="./assets/index-BCJbAmyc.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DKN9_CRD.css">
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -27,11 +27,7 @@
         <button type="button" onclick="MonopolyUI.loadGame()">读档</button>
         <button type="button" onclick="MonopolyUI.restart()">重开</button>
       </div>
-      <section id="coach" aria-label="新手教程">
-        <div><small></small><strong></strong></div>
-        <p role="status" aria-live="polite"></p>
-        <button type="button" onclick="MonopolyUI.leavePractice()">退出教程</button>
-      </section>
+      
     </header>
 
     <main class="stage">
@@ -78,10 +74,14 @@
   <div id="card-layer" class="card-layer" aria-hidden="true"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <dialog id="lesson-done" aria-labelledby="lesson-title">
+  <div id="spot" hidden></div><section id="coach" hidden aria-label="新手教程">
+        <div><small></small><strong></strong></div>
+        <div class="palette" hidden><i style="--gem:#e63925">火 · 红格</i><i style="--gem:#2389ff">水 · 蓝格</i><i style="--gem:#14aa61">风 · 绿格</i><i style="--gem:#eab308">雷 · 黄格</i></div><p role="status" aria-live="polite"></p>
+        <button id="advance" onclick="MonopolyUI.advanceLesson()">下一步</button> <button type="button" onclick="MonopolyUI.leavePractice()">退出教程</button>
+      </section><dialog id="lesson-done" aria-labelledby="lesson-title">
     <div class="lesson-seal">✦</div>
     <h2 id="lesson-title">新手教程完成</h2>
-    <p>你建起了第一座据点，用水牌突破防守，又用两张火牌挡下攻击并反击。</p>
+    <p>双火反击淘汰了玩家 3。你穿过魔法阵，用重炮甲虫的雷光炮击败玩家 2，成为最后的幸存者！</p>
     <ul>
       <li><b>规划路线</b>　每回合选两项。选骰子和行动，落地后就能建造、祈祷或提取。</li>
       <li><b>补充元素</b>　祈祷可以补缺色，提取能拿两张当地元素。在魔法阵集齐四种元素就能炼成魔法卡。</li>
